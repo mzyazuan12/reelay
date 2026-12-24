@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-label="Reelay logo">
-  <rect width="400" height="400" rx="92" fill="#17191C"/>
+  <rect x="3" y="3" width="394" height="394" rx="90" fill="#22262B" stroke="#4A5058" stroke-width="6"/>
   <path d="M112 116h176L200 246z" fill="#D97757" stroke="#D97757" stroke-width="16" stroke-linejoin="round"/>
   <rect x="104" y="270" width="192" height="30" rx="7" fill="#F4F4EF"/>
 </svg>
