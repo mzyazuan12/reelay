@@ -40,4 +40,4 @@ The effects are recordings from Freesound, trimmed and mixed. Those marked Attri
 - `switch_1_440499.ogg`: [Light Switch Turn Off Sound](https://freesound.org/people/ChrisTutorials/sounds/440499/) by ChrisTutorials, [Creative Commons 0](http://creativecommons.org/publicdomain/zero/1.0/)
 - `latch_snap_1_876257.ogg`: [Attaching Joy-cons to a Nintendo Switch 2](https://freesound.org/people/cb9382/sounds/876257/) by cb9382, [Creative Commons 0](http://creativecommons.org/publicdomain/zero/1.0/)
 
-The voices are [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), an open voice model. The fonts are [Geist and Geist Mono](kit/fonts/LICENSE.txt). The 3D library is [three.js](kit/lib/THREE-LICENSE.txt).
+The voices are [Fish Audio S3 Pro](https://fish.audio): the narrator is the library voice [Anime Storyteller Voice](https://fish.audio/m/5901d4832c294cdf9ea3d0d57aca9df2). The fonts are [Geist and Geist Mono](kit/fonts/LICENSE.txt). The 3D library is [three.js](kit/lib/THREE-LICENSE.txt).

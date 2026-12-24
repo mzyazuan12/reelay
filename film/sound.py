@@ -80,7 +80,7 @@ M.hit(T['lock'],.06,0); P(T['lock'],TAIKO,-7,fade=1.2,wet=.35,what='END'); P(T['
 # the drop chord once more, left to ring
 x=speed(load(A+'/music/MTA.mp3')[int(50.53*SR):int(51.25*SR)],97.5/95); x[-int(.35*SR):]*=np.linspace(1,0,int(.35*SR))[:,None]; tail=fftconvolve(x,room(3.2,5000,3),axes=0)[:int(2.85*SR)]; tail*=np.linspace(1,0,len(tail))[:,None]**.7; x=np.pad(x,((0,len(tail)-len(x)),(0,0)))*.9+tail*.55; M._add(M.mus,x*db(-15)/np.sqrt((x[:SR]**2).mean()),T['lock'])
 # ---- voices
-V(.12,'af_heart_y1',level=-17,pan=-.12); V(T['land']+.34,'am_puck_c1',level=-16,pan=.15); V(5.12,'af_heart_y3',level=-17,pan=-.12)
-V(T['title']-.02,'am_michael_n1'); V(T['claim']-.12,'am_michael_n2',level=-15.5)
-V(T['enter']+.33,'am_michael_n3'); V(T['login']+.3,'am_michael_n4'); V(T['code']-.05,'am_michael_n5'); V(T['conn']+.1,'am_michael_n6'); V(T['field']+.35,'am_michael_n7'); V(T['scan']-.34,'am_michael_n8'); V(T['doc']+.1,'am_michael_n9'); V(T['inst']-1.42,'am_michael_n10'); V(T['ask']+.05,'am_michael_n11'); V(T['lock']+.5,'am_michael_n12',level=-12.5)
+V(.12,'you_1',level=-17,pan=-.12); V(T['land']+.34,'claude_1',level=-16,pan=.15); V(4.74,'you_2',level=-17,pan=-.12)
+V(T['title']-.02,'narrator_1'); V(T['claim']-.22,'narrator_2',level=-15.5)
+V(T['enter']+.33,'narrator_3'); V(T['login']+.3,'narrator_4'); V(T['code']-.05,'narrator_5'); V(T['conn']-.06,'narrator_6'); V(T['field']+.35,'narrator_7'); V(T['scan']-.5,'narrator_8'); V(T['doc']-.06,'narrator_9'); V(T['inst']-1.45,'narrator_10'); V(T['ask']-.05,'narrator_11'); V(T['lock']+.5,'narrator_12',level=-12.5)
 M.render(OUT,peak=-1.7,stems=os.environ.get('STEMS')); print(len(M.log),'sounds placed'); json.dump(sorted(M.log),open(OUT+'.json','w'))
