@@ -9,6 +9,7 @@ import { HOME, loadConfig, loadState, log, paths, saveState } from './config.js'
 import { Instagram, SignedOut, SlowDown } from './instagram.js';
 import { joinNotes } from './messages.js';
 import { run } from './run.js';
+import { INBOX, screen, ScreenBridge, takeShared } from './share.js';
 
 const LABEL = 'dev.reelay.agent';
 const PLIST = path.join(os.homedir(), 'Library', 'LaunchAgents', `${LABEL}.plist`);
@@ -26,9 +27,7 @@ export function runningPid() {
   }
 }
 
-async function notify(text) {
-  if (process.platform === 'darwin') await run('osascript', ['-e', 'on run argv', '-e', 'display notification (item 1 of argv) with title "Reelay"', '-e', 'end run', text]).catch(() => {});
-}
+const notify = (text) => (process.platform === 'darwin' ? screen.notify(text).catch(() => {}) : null);
 
 /** Add new messages to the saved queue so nothing is lost or done twice after a restart. */
 export function enqueue(state, messages) {
@@ -68,11 +67,44 @@ export async function drain(state, bridge, save) {
 
 export async function serve() {
   const config = loadConfig();
-  if (!config.threadId) throw new Error('Not set up yet. Run "reelay setup".');
+  if (!config.mode) throw new Error('Not set up yet. Run "reelay setup".');
   if (runningPid()) throw new Error('Reelay is already running.');
   fs.writeFileSync(LOCK, String(process.pid));
   process.on('exit', () => fs.rmSync(LOCK, { force: true }));
+  return config.mode === 'instagram' ? serveInstagram(config) : serveShare();
+}
 
+/** Wait for links from the share button. */
+async function serveShare() {
+  process.on('SIGINT', () => process.exit(0)).on('SIGTERM', () => process.exit(0));
+  log('waiting for shared reels in', INBOX);
+  let problem = '';
+  for (;;) {
+    try {
+      await handleShared();
+      problem = '';
+    } catch (error) {
+      log('problem', error.message);
+      if (error.message !== problem) await screen.notify((problem = error.message));
+      await sleep(30_000);
+    }
+    await sleep(3000);
+  }
+}
+
+/** One look in the inbox. Also finishes anything left from before a restart. */
+export async function handleShared(options = {}) {
+  const messages = takeShared();
+  const state = loadState(); // read each time, because "reelay undo" changes it too
+  if (!messages.length && !state.jobs.length) return 0;
+  const save = () => saveState(state);
+  enqueue(state, messages);
+  save();
+  await drain(state, new ScreenBridge({ state, ...options }), save);
+  return messages.length;
+}
+
+async function serveInstagram(config) {
   let instagram;
   const stop = async () => {
     await instagram?.close();

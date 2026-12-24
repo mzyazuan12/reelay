@@ -3,16 +3,18 @@ import { randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import readline from 'node:readline/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { Bridge, change, describeUsage, HELP } from '../src/bridge.js';
 import { claudeStatus } from '../src/claude.js';
 import { ensureHome, HOME, loadConfig, loadState, paths, saveConfig, saveState } from '../src/config.js';
 import { Instagram, SlowDown } from '../src/instagram.js';
 import { findVideoLink } from '../src/messages.js';
-import { has } from '../src/run.js';
+import { has, run } from '../src/run.js';
 import { removeService, runningPid, serve, startService, stopService } from '../src/service.js';
 
 const [command = 'help', ...args] = process.argv.slice(2);
 const say = (text = '') => console.log(text);
+const BUTTON = fileURLToPath(new URL('../shortcut/Send to Claude.shortcut', import.meta.url));
 
 async function ask(question) {
   const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -23,17 +25,18 @@ async function ask(question) {
   }
 }
 
-async function check() {
+async function check(instagram = loadConfig().mode === 'instagram') {
   const claude = (await has('claude')) ? await claudeStatus() : null;
   const rows = [
     [Boolean(claude), 'Claude Code installed', 'Get it from https://claude.com/claude-code'],
     [Boolean(claude?.signedIn), `Claude signed in${claude?.plan ? ` (${claude.plan})` : ''}`, 'Run "claude" once and sign in'],
     [(await has('ffmpeg')) && (await has('ffprobe')), 'ffmpeg (sees the video)', 'brew install ffmpeg'],
     [await has('git'), 'git (downloads skills)', 'xcode-select --install'],
-    [process.platform !== 'darwin' || Boolean(process.env.REELAY_CHROME) || fs.existsSync('/Applications/Google Chrome.app'), 'Google Chrome', 'Get it from https://google.com/chrome'],
+    [!instagram || process.platform !== 'darwin' || Boolean(process.env.REELAY_CHROME) || fs.existsSync('/Applications/Google Chrome.app'), 'Google Chrome', 'Get it from https://google.com/chrome'],
     [(await has('whisper-cli')) && fs.existsSync(paths.model), 'Speech to text', 'Optional. Run install.sh again to add it', true],
-    [await has('yt-dlp'), 'yt-dlp (TikTok and YouTube links)', 'Optional. brew install yt-dlp', true],
+    [await has('yt-dlp'), 'yt-dlp (downloads the video)', 'brew install yt-dlp', instagram],
   ];
+  if (!instagram) rows.splice(4, 1); // Chrome is only for the Instagram chat
   for (const [ok, name, fix, optional] of rows) say(`  ${ok ? '✓' : optional ? '–' : '✗'} ${name}${ok ? '' : `: ${fix}`}`);
   return rows.every(([ok, , , optional]) => ok || optional);
 }
@@ -55,8 +58,26 @@ async function waitFor(instagram, step, pause) {
 }
 
 async function setup() {
+  if (args[0] === 'instagram') return setupInstagram();
+  if (process.platform !== 'darwin') throw new Error('The share button needs a Mac. Try: reelay setup instagram');
   say('\nReelay setup\n');
-  if (!(await check())) throw new Error('Fix the ✗ lines above, then run "reelay setup" again.');
+  if (!(await check(false))) throw new Error('Fix the ✗ lines above, then run "reelay setup" again.');
+  await run('open', [BUTTON]);
+  saveConfig({ ...loadConfig(), mode: 'share' });
+  await startService();
+  say(`
+The "Send to Claude" button just opened. Click Add Shortcut, and you're done.
+
+It shows up on your iPhone by itself. To use it, tap Share on a reel, then
+Share to…, then Send to Claude. Your Mac does the rest.
+
+If macOS asks whether Reelay (node) can use iCloud Drive, click Allow.
+`);
+}
+
+async function setupInstagram() {
+  say('\nReelay setup\n');
+  if (!(await check(true))) throw new Error('Fix the ✗ lines above, then run "reelay setup instagram" again.');
   await stopService();
 
   say('\n1. Claude needs its own Instagram account. Make a spare one on your phone if you haven’t yet.\n   Don’t use your main account: Instagram can restrict accounts that are run by software.');
@@ -82,7 +103,7 @@ async function setup() {
         pairing = null;
       }
     }
-    saveConfig({ ...loadConfig(), account: username, ownerId: pairing.ownerId, owner: pairing.owner, threadId: pairing.threadId, threadKey: pairing.threadKey, pairedAt: pairing.at });
+    saveConfig({ ...loadConfig(), mode: 'instagram', account: username, ownerId: pairing.ownerId, owner: pairing.owner, threadId: pairing.threadId, threadKey: pairing.threadKey, pairedAt: pairing.at });
     saveState({ ...loadState(), since: pairing.at, jobs: [], pending: null });
     await instagram.openChat(pairing);
     await instagram.send(`Connected! I only listen to you.\n\n${HELP}`);
@@ -96,12 +117,15 @@ async function setup() {
 
 /** The whole thing without Instagram: useful for trying it out and for debugging. */
 async function tryIt() {
+  const checkOnly = args[0] === '--check';
+  if (checkOnly) args.shift();
   const target = args[0];
   const link = findVideoLink(target || '');
-  if (!link && !(target && fs.existsSync(target))) throw new Error('Usage: reelay try <reel link or video file> [note]');
+  if (!link && !(target && fs.existsSync(target))) throw new Error('Usage: reelay try [--check] <reel link or video file> [note]');
   const state = loadState();
-  const bridge = new Bridge({ state, send: async (text) => say(`\n${text}`) });
+  const bridge = new Bridge({ state, checkOnly, send: async (text) => say(`\n${text}`) });
   await bridge.handle({ id: `try${Date.now()}`, text: args.slice(1).join(' '), reel: link ? { url: link } : { file: target } });
+  if (checkOnly) state.pending = null;
   while (state.pending && process.stdin.isTTY) await bridge.handle({ id: 'reply', text: (await ask('\n> ')) || 'no' });
   bridge.save();
 }
@@ -110,8 +134,9 @@ async function status() {
   const config = loadConfig();
   await check();
   say(`  ${runningPid() ? '✓ Running' : '✗ Not running: reelay start'}`);
-  if (config.account) say(`  ✓ @${config.owner} → @${config.account}, install: ${config.install}, Claude: ${config.model} on ${config.effort} effort`);
-  else say('  ✗ Not paired: reelay setup');
+  const source = config.mode === 'instagram' ? `@${config.owner} → @${config.account}` : 'Share button';
+  if (config.mode) say(`  ✓ ${source}, install: ${config.install}, Claude: ${config.model} on ${config.effort} effort`);
+  else say('  ✗ Not set up: reelay setup');
 }
 
 const commands = {
@@ -120,7 +145,7 @@ const commands = {
   try: tryIt,
   status,
   start: async () => {
-    if (!loadConfig().threadId) throw new Error('Run "reelay setup" first.');
+    if (!loadConfig().mode) throw new Error('Run "reelay setup" first.');
     say((await startService()) ? 'Started.' : 'Use "reelay run" on this system.');
   },
   stop: async () => {
@@ -132,6 +157,11 @@ const commands = {
     saveConfig({ ...loadConfig(), install: args[0] });
     say(args[0] === 'ask' ? 'I’ll always ask before installing.' : 'Clean, text-only skills install by themselves. Anything else still asks.');
   },
+  undo: async () => {
+    const state = loadState();
+    await new Bridge({ state, send: async (text) => say(text) }).undo();
+    saveState(state);
+  },
   model: async () => say(args[0] ? change('model', args[0]) : `Using ${loadConfig().model}. Choose haiku, sonnet or opus.`),
   effort: async () => say(args[0] ? change('effort', args[0]) : `Using ${loadConfig().effort}. Choose low, medium or high.`),
   usage: async () => say(describeUsage(loadState().usage)),
@@ -142,15 +172,18 @@ const commands = {
     say('Removed.');
   },
   help: async () => {
-    say(`reelay setup       connect Instagram and Claude
+    say(`reelay setup       add the share button and start
 reelay status      see if everything is working
-reelay try <link>  test a reel without Instagram
+reelay try <link>  try a reel right here (add --check to install nothing)
+reelay undo        remove the last install
 reelay mode ask    always ask before installing (or: auto)
 reelay model haiku haiku (cheapest), sonnet or opus
 reelay effort low  low (cheapest), medium or high
 reelay usage       how much it has used
 reelay start|stop  turn it on or off
-reelay uninstall   remove it`);
+reelay uninstall   remove it
+
+reelay setup instagram   chat with Claude inside Instagram instead (needs a spare account)`);
   },
 };
 

@@ -7,13 +7,15 @@ import { beforeEach, test } from 'node:test';
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reelay-test-'));
 process.env.REELAY_HOME = path.join(root, 'home');
 process.env.REELAY_SKILLS_DIR = path.join(root, 'skills');
+process.env.REELAY_INBOX = path.join(root, 'inbox');
 process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
 
 const { ensureHome, loadState, saveConfig, saveState } = await import('../src/config.js');
 const { joinNotes, mediaFrom, readCommand, readNode, splitText } = await import('../src/messages.js');
 const skills = await import('../src/skills.js');
 const { Bridge } = await import('../src/bridge.js');
-const { drain, enqueue } = await import('../src/service.js');
+const { ScreenBridge, takeShared } = await import('../src/share.js');
+const { drain, enqueue, handleShared } = await import('../src/service.js');
 ensureHome();
 
 const installed = (name) => path.join(process.env.REELAY_SKILLS_DIR, name, 'SKILL.md');
@@ -201,6 +203,55 @@ test('settings, usage and try harder', async () => {
   assert.match(sent.at(-1), /can be haiku/);
   await bridge.handle(text('usage'));
   assert.match(sent.at(-1), /3 reels.*about 6¢/);
+});
+
+test('check-only runs everything but installs nothing', async () => {
+  for (const [files, expected] of [[{ 'SKILL.md': SKILL('thing') }, /would install \/thing by itself/], [{ 'SKILL.md': SKILL('thing'), 'go.sh': 'x' }, /would ask before/]]) {
+    const { bridge, sent } = makeBridge(files);
+    bridge.checkOnly = true;
+    await bridge.handle(reel);
+    assert.match(sent.at(-1), expected);
+    assert.ok(!fs.existsSync(installed('thing')));
+    assert.equal(bridge.state.pending, null);
+  }
+});
+
+const parts = (files, found) => {
+  const { bridge } = makeBridge(files, found);
+  return { watch: bridge.watch, clone: bridge.clone, claude: bridge.claude };
+};
+
+test('a shared reel is picked up once, and other files are left alone', async () => {
+  const inbox = process.env.REELAY_INBOX;
+  assert.deepEqual(takeShared(), []);
+  write(inbox, { 'reelay-20261223201500123.txt': 'Look https://www.instagram.com/reel/ABCDEFG/?igsh=1', 'reelay-20261223201500999.txt': 'no link', 'mine.txt': 'https://www.instagram.com/reel/ZZZZZZZ/' });
+  const said = [];
+  const ui = { notify: async (value) => said.push(value) };
+  assert.equal(await handleShared({ ui, ...parts({ 'SKILL.md': SKILL('thing') }) }), 2);
+  assert.ok(fs.existsSync(installed('thing')));
+  assert.match(said[1], /Installed.*reelay undo/s);
+  assert.match(said[2], /didn’t have a reel/);
+  assert.deepEqual(fs.readdirSync(inbox), ['mine.txt']);
+  assert.equal(await handleShared({ ui }), 0);
+});
+
+test('on screen, questions become buttons and closing one means no', async () => {
+  const build = (files, found, ui) => new ScreenBridge({ state: loadState(), ui: { notify: async () => {}, ...ui }, ...parts(files, found) });
+  const risky = { 'SKILL.md': SKILL('thing'), 'go.sh': 'x' };
+  let shown;
+  await build(risky, {}, { ask: async (value, buttons) => ((shown = [value, buttons]), '') }).handle(reel);
+  assert.ok(!fs.existsSync(installed('thing')));
+  assert.deepEqual(shown[1], ['Don’t install', 'Install']);
+  assert.doesNotMatch(shown[0], /Reply/);
+  await build(risky, {}, { ask: async () => 'Install' }).handle(reel);
+  assert.ok(fs.existsSync(installed('thing')));
+  const several = { 'a/SKILL.md': SKILL('aa'), 'b/SKILL.md': SKILL('bb') };
+  await build(several, {}, { pick: async () => [2] }).handle(reel);
+  assert.ok(fs.existsSync(installed('bb')) && !fs.existsSync(installed('aa')));
+  const answers = ['Try harder', ''];
+  await build({ 'SKILL.md': SKILL('cc') }, { confidence: 'low' }, { ask: async () => answers.shift() }).handle(reel);
+  assert.equal(answers.length, 0);
+  assert.ok(!fs.existsSync(installed('cc')));
 });
 
 test('other text goes to chat', async () => {

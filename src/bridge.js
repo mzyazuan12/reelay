@@ -39,8 +39,18 @@ const short = (text) => (text.length > 160 ? `${text.slice(0, 157).trim()}…` :
 const list = (names) => names.map((name) => `/${name}`).join(', ');
 
 export class Bridge {
-  constructor({ state, send, refresh, claude = realClaude, watch = watchReel, clone = skills.cloneRepo }) {
-    Object.assign(this, { state, send, refresh, claude, watch, clone });
+  /** How to answer, in a chat. The on-screen version replaces these. */
+  words = {
+    confirm: ' Reply yes or no.',
+    pick: 'Reply with the numbers you want, or "all".',
+    undo: 'Say "undo" to remove it.',
+    harder: 'Say "try harder" to have a stronger model look',
+    resend: 'If you have the GitHub link, send me the reel again with the link as a message.',
+  };
+
+  /** With `checkOnly`, everything runs except the install itself. */
+  constructor({ state, send, refresh, checkOnly = false, claude = realClaude, watch = watchReel, clone = skills.cloneRepo }) {
+    Object.assign(this, { state, send, refresh, checkOnly, claude, watch, clone });
   }
 
   save() {
@@ -126,7 +136,7 @@ export class Bridge {
       if (found.kind !== 'skill') return await this.send([`${found.title}: ${found.summary}`, found.next || 'There’s no skill to install here.'].join('\n\n'));
 
       const source = skills.parseRepo(found.repo);
-      if (!source) return await this.send(`${found.title}: ${found.summary}\n\nI couldn’t find where it’s published. If you have the GitHub link, send me the reel again with the link as a message.`);
+      if (!source) return await this.send(`${found.title}: ${found.summary}\n\nI couldn’t find where it’s published. ${this.words.resend}`);
       const clone = path.join(folder, 'repo');
       await this.clone(source, clone);
       const { skills: options, exact } = skills.findSkills(clone, source.folder, found.skills);
@@ -135,7 +145,7 @@ export class Bridge {
       if (exact) return await this.checkAndInstall(ready, found, `From ${source.owner}/${source.repo}.`);
       this.state.pending = { type: 'choose', options: ready, found, from: `From ${source.owner}/${source.repo}.` };
       return await this.send(
-        `${found.title} (${source.owner}/${source.repo}) has ${options.length} skills:\n\n${ready.map((skill, index) => `${index + 1}. ${skill.name}`).join('\n')}${options.length > 30 ? '\n(first 30)' : ''}\n\nReply with the numbers you want, or "all".`,
+        `${found.title} (${source.owner}/${source.repo}) has ${options.length} skills:\n\n${ready.map((skill, index) => `${index + 1}. ${skill.name}`).join('\n')}${options.length > 30 ? '\n(first 30)' : ''}\n\n${this.words.pick}`,
       );
     } finally {
       fs.rmSync(folder, { recursive: true, force: true });
@@ -166,11 +176,17 @@ export class Bridge {
       if (!verdict.safe) reasons.push(...(verdict.concerns.length ? verdict.concerns : ['it didn’t pass my safety check']).map((reason) => `⚠️ ${label}${reason}`));
       if (skills.exists(skill.name)) reasons.push(`you already have a /${skill.name}, and this would replace it`);
     }
-    if (found.confidence !== 'high') reasons.push(`I’m not certain this is the one in the reel (${short(found.evidence)}). Say "try harder" to have a stronger model look`);
+    this.unsure = found.confidence !== 'high';
+    if (this.unsure) reasons.push(`I’m not certain this is the one in the reel (${short(found.evidence)}). ${this.words.harder}`);
     const about = `${found.title}: ${chosen.length > 5 ? found.summary : does.join('\n')}\n${intro}`;
-    if (config.install === 'auto' && !reasons.length) return this.install(chosen, about);
+    const automatic = config.install === 'auto' && !reasons.length;
+    if (this.checkOnly) {
+      const names = list(chosen.map((skill) => skill.name));
+      return this.send(`${about}\n\nCheck only, nothing was installed. ${automatic ? `It passed, so Reelay would install ${names} by itself.` : `Reelay would ask before installing ${names}:\n${(reasons.length ? reasons : ['you chose to always be asked']).map((reason) => `• ${reason}`).join('\n')}`}`);
+    }
+    if (automatic) return this.install(chosen, about);
     this.state.pending = { type: 'install', skills: chosen };
-    return this.send(`${about}\n\n${reasons.length ? `Before I install it:\n${reasons.map((reason) => `• ${reason}`).join('\n')}\n\n` : ''}Install ${list(chosen.map((skill) => skill.name))}? Reply yes or no.`);
+    return this.send(`${about}\n\n${reasons.length ? `Before I install it:\n${reasons.map((reason) => `• ${reason}`).join('\n')}\n\n` : ''}Install ${list(chosen.map((skill) => skill.name))}?${this.words.confirm}`);
   }
 
   async install(chosen, about = '') {
@@ -181,7 +197,7 @@ export class Bridge {
     }
     this.state.pending = null;
     log('installed', chosen.map((skill) => skill.name).join(', '));
-    return this.send(`${about ? `${about}\n\n` : ''}Installed ✅ Use ${list(chosen.map((skill) => skill.name))} in Claude Code on your computer. Say "undo" to remove it.`);
+    return this.send(`${about ? `${about}\n\n` : ''}Installed ✅ Use ${list(chosen.map((skill) => skill.name))} in Claude Code on your computer. ${this.words.undo}`);
   }
 
   async undo() {

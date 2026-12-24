@@ -1,49 +1,32 @@
 # Reelay
 
-Send a reel to your Claude on Instagram. It watches the reel, finds the skill and installs it on your computer.
+Share a reel to Claude. It watches the reel, finds the skill and installs it on your Mac.
 
-```
-You      [shares a reel about a frontend design skill]
-Claude   On it. Watching the reel now 👀
-Claude   Anthropic frontend-design skill: guidance for building distinctive web pages.
-         From anthropics/skills.
-         Installed ✅ Use /frontend-design in Claude Code on your computer.
-```
+1. On your iPhone, tap **Share** on a reel, then **Share to…**, then **Send to Claude**.
+2. Your Mac shows what it found: *"Installed ✅ Use /frontend-design in Claude Code."*
 
-You can also just talk to it. It uses the Claude Code already signed in on your computer, with your own plan and limits.
+It uses the Claude Code already signed in on your Mac, with your own plan and limits. It never signs in to Instagram.
 
 ## Set it up
 
-You need a Mac with [Claude Code](https://claude.com/claude-code), [Google Chrome](https://google.com/chrome) and [Homebrew](https://brew.sh), plus a **spare Instagram account** for Claude.
+You need a Mac with [Claude Code](https://claude.com/claude-code) and [Homebrew](https://brew.sh), and an iPhone on the same Apple Account.
 
 ```bash
 git clone https://github.com/mzyazuan12/reelay && ./reelay/install.sh
 ```
 
-Setup then walks you through three things:
+A "Send to Claude" button opens. Click **Add Shortcut**, and you're done. If macOS asks whether Reelay (node) can use iCloud Drive, click Allow.
 
-1. Sign in to the spare account in the Chrome window that opens.
-2. From your own Instagram, message that account the pairing code on screen. If it arrives as a request, accept it in that window.
-3. Send it a reel.
+The button should reach your iPhone through iCloud. If it doesn't, turn on iCloud sync for Shortcuts on both devices, or open [the button](shortcut/Send%20to%20Claude.shortcut) on your iPhone and add it there.
 
-Reelay starts by itself when you log in. The computer has to be awake to answer; messages sent while it sleeps are handled when it wakes. Its Chrome window stays minimized in the Dock.
+## Good to know
 
-## What you can send
-
-| Message | What happens |
-| --- | --- |
-| A reel | Watches it and installs the skill |
-| A reel with a comment, like "only the second one" | Uses your comment as a guide |
-| A TikTok or YouTube Shorts link | Same as a reel |
-| `undo` | Removes the last install and restores what it replaced |
-| `skills` | Lists what it installed |
-| `new` | Starts a fresh chat |
-| `settings` | Shows the Claude model and effort. Change them with `model sonnet` or `effort medium` |
-| `usage` | How much it has used |
-| `try harder` | Looks at the last reel again with a stronger model |
-| Anything else | A normal chat with Claude |
-
-If no skill has been published but the reel teaches a technique, Claude writes a skill from it. For apps and MCP servers it sends you the link and installs nothing.
+- It works with public reels, TikToks and YouTube Shorts. Private reels can't be opened.
+- You can also copy a link and run the button from the Shortcuts app, on your phone or Mac.
+- Links wait in iCloud while your Mac sleeps, and are handled when it wakes.
+- When Reelay needs a decision, a window with buttons appears on your Mac.
+- If no skill has been published but the reel teaches a technique, Claude writes a skill from it. For apps and MCP servers it shows you the link and installs nothing.
+- `reelay undo` removes the last install and restores what it replaced.
 
 ## What installs by itself
 
@@ -61,39 +44,40 @@ reelay mode ask
 
 Reelay starts on the cheapest setting, Haiku on low effort. On three real videos it found the right skill or technique each time, for about half a cent per reel at API prices. Sonnet found the same ones for 6 to 7 cents. On a Claude plan you aren't billed for this; it counts toward your limits.
 
-Your Claude Code settings don't affect the reel checks, and these settings don't affect Claude Code. When Reelay isn't sure about a reel it says so and asks, and `try harder` spends more on that one reel only.
+Your Claude Code settings don't affect the reel checks, and these settings don't affect Claude Code. When Reelay isn't sure about a reel it says so and asks, and **Try harder** spends more on that one reel only.
 
-## Before you use it
+Change the setting with `reelay model sonnet` or `reelay effort medium`, and see what you've used with `reelay usage`.
 
-- **Instagram's terms don't allow automated use without permission.** Reelay reads and sends messages through a normal signed-in Chrome window, and Instagram could restrict or ban that account. Use a spare account, never your main one. If Instagram asks for a security check, Reelay stops and leaves it to you. If it says there are too many requests, Reelay waits 15 minutes.
-- **Why not the official API?** It leaves shared reels blank when an app asks for messages, and live delivery needs a verified business.
-- **Instagram can change its website** and break this. Everything that touches Instagram is in [`src/instagram.js`](src/instagram.js).
-- **Only you can use it.** It ignores every account except the one you paired. Anyone who gets into your Instagram could message your Claude too.
-- **Your sign-ins stay on your computer.** Instagram's lives in `~/.reelay/chrome`. Reelay runs the `claude` program and never touches your Claude login. Reel frames, captions and messages go to Claude to be read.
-- **From chat, Claude can** search the web, use your skills and edit files in `~/.reelay/workspace`. It can't run commands.
+## Privacy
+
+Links travel through your own iCloud. The video is downloaded to your Mac without any account, and its frames, caption and transcript go to Claude to be read. Reelay runs the `claude` program and never touches your Claude login.
 
 ## Commands
 
 ```
-reelay status      see if everything is working
-reelay try <link>  test a reel without Instagram
-reelay mode ask    always ask before installing (or: auto)
-reelay model haiku haiku (cheapest), sonnet or opus
-reelay effort low  low (cheapest), medium or high
-reelay usage       how much it has used
-reelay start|stop  turn it on or off
-reelay setup       sign in or pair again
-reelay uninstall   remove it
+reelay status              see if everything is working
+reelay try <link>          try a reel in the terminal
+reelay try --check <link>  the same, but install nothing
+reelay undo                remove the last install
+reelay mode ask            always ask before installing (or: auto)
+reelay model haiku         haiku (cheapest), sonnet or opus
+reelay effort low          low (cheapest), medium or high
+reelay usage               how much it has used
+reelay start|stop          turn it on or off
+reelay uninstall           remove it
 ```
 
 If something goes wrong, look in `~/.reelay/reelay.log`.
 
-Linux should work with Node 20, ffmpeg, git and Chrome, using `reelay run` to keep it going, but it hasn't been tested.
+## Chatting inside Instagram (experimental)
+
+`reelay setup instagram` lets you message Claude in Instagram instead, by running a spare account in a Chrome window on your computer. **Instagram's terms don't allow automated use without permission, so it could restrict or ban that account.** Never use your main one. This mode hasn't been tested end to end on a real account.
 
 ## Development
 
 ```bash
 npm install && npm test
+python3 shortcut/build.py   # rebuilds the share button
 ```
 
-MIT licensed. Not affiliated with Anthropic or Meta.
+MIT licensed. Not affiliated with Anthropic, Apple or Meta.

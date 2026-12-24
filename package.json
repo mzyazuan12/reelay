@@ -1,10 +1,10 @@
 {
   "name": "reelay",
   "version": "0.1.0",
-  "description": "Send a reel to your Claude on Instagram. It watches the reel and installs the skill on your computer.",
+  "description": "Share a reel to Claude. It watches the reel and installs the skill on your Mac.",
   "type": "module",
   "bin": { "reelay": "bin/reelay.js" },
-  "files": ["bin", "src", "install.sh"],
+  "files": ["bin", "src", "shortcut", "install.sh"],
   "scripts": { "test": "node --test test/*.test.js" },
   "engines": { "node": ">=20" },
   "license": "MIT",
