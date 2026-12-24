@@ -180,6 +180,29 @@ test('a technique becomes a skill; a tool only gets a link', async () => {
   assert.match(other.sent.at(-1), /example\.com/);
 });
 
+test('settings, usage and try harder', async () => {
+  const { bridge, sent } = makeBridge({ 'SKILL.md': SKILL('thing') }, { confidence: 'low' });
+  const used = [];
+  const { identify } = bridge.claude;
+  bridge.claude.identify = async (_, note, options) => {
+    used.push(`${options.model}/${options.effort}`);
+    options.onUsage({ total_cost_usd: 0.02 });
+    return identify();
+  };
+  await bridge.handle(reel);
+  assert.match(sent.at(-1), /try harder/);
+  await bridge.handle(text('try harder'));
+  await bridge.handle(text('model opus'));
+  assert.match(sent.at(-1), /uses more/);
+  await bridge.handle(text('effort high'));
+  await bridge.handle(reel);
+  assert.deepEqual(used, ['haiku/low', 'sonnet/medium', 'opus/high']);
+  await bridge.handle(text('model gpt'));
+  assert.match(sent.at(-1), /can be haiku/);
+  await bridge.handle(text('usage'));
+  assert.match(sent.at(-1), /3 reels.*about 6¢/);
+});
+
 test('other text goes to chat', async () => {
   const { bridge, chats } = makeBridge({});
   await bridge.handle(text('yes'));

@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import readline from 'node:readline/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Bridge, HELP } from '../src/bridge.js';
+import { Bridge, change, describeUsage, HELP } from '../src/bridge.js';
 import { claudeStatus } from '../src/claude.js';
 import { ensureHome, HOME, loadConfig, loadState, paths, saveConfig, saveState } from '../src/config.js';
 import { Instagram } from '../src/instagram.js';
@@ -100,7 +100,7 @@ async function status() {
   const config = loadConfig();
   await check();
   say(`  ${runningPid() ? '✓ Running' : '✗ Not running: reelay start'}`);
-  if (config.account) say(`  ✓ @${config.owner} → @${config.account}, install: ${config.install}`);
+  if (config.account) say(`  ✓ @${config.owner} → @${config.account}, install: ${config.install}, Claude: ${config.model} on ${config.effort} effort`);
   else say('  ✗ Not paired: reelay setup');
 }
 
@@ -122,6 +122,9 @@ const commands = {
     saveConfig({ ...loadConfig(), install: args[0] });
     say(args[0] === 'ask' ? 'I’ll always ask before installing.' : 'Clean, text-only skills install by themselves. Anything else still asks.');
   },
+  model: async () => say(args[0] ? change('model', args[0]) : `Using ${loadConfig().model}. Choose haiku, sonnet or opus.`),
+  effort: async () => say(args[0] ? change('effort', args[0]) : `Using ${loadConfig().effort}. Choose low, medium or high.`),
+  usage: async () => say(describeUsage(loadState().usage)),
   uninstall: async () => {
     if (!/^y/i.test(await ask(`This stops Reelay and deletes ${HOME}, including its Instagram sign-in and skill backups. Installed skills stay. Continue? [y/N] `))) return;
     await removeService();
@@ -133,6 +136,9 @@ const commands = {
 reelay status      see if everything is working
 reelay try <link>  test a reel without Instagram
 reelay mode ask    always ask before installing (or: auto)
+reelay model haiku haiku (cheapest), sonnet or opus
+reelay effort low  low (cheapest), medium or high
+reelay usage       how much it has used
 reelay start|stop  turn it on or off
 reelay uninstall   remove it`);
   },

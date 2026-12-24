@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as realClaude from './claude.js';
-import { loadConfig, log, paths, saveState } from './config.js';
+import { EFFORTS, loadConfig, log, MODELS, paths, saveConfig, saveState } from './config.js';
 import { watchReel } from './media.js';
 import { readCommand } from './messages.js';
 import * as skills from './skills.js';
@@ -12,7 +12,28 @@ export const HELP = `Send me a reel and I'll watch it, find the skill and instal
 You can also just talk to me, or say:
 skills: what I've installed
 undo: remove the last one
-new: start a fresh chat`;
+new: start a fresh chat
+settings: see or change the Claude model
+usage: what I've used so far`;
+
+export function change(key, value) {
+  const allowed = key === 'model' ? MODELS : EFFORTS;
+  if (!allowed.includes(value)) return `${key} can be ${allowed.join(', ')}.`;
+  const config = { ...loadConfig(), [key]: value };
+  saveConfig(config);
+  return `Now using ${config.model}, ${config.effort} effort.${key === 'model' && value !== 'haiku' ? ' That uses more of your plan.' : ''}`;
+}
+
+export function describeUsage(usage) {
+  if (!usage) return 'Nothing used yet.';
+  const money = (usd) => (usd < 0.01 ? 'under 1¢' : usd < 1 ? `about ${Math.round(usd * 100)}¢` : `about $${usd.toFixed(2)}`);
+  const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  return [
+    `Since ${usage.since}: ${plural(usage.reels, 'reel')} and ${plural(usage.chats, 'chat message')}, ${money(usage.usd)} in total.`,
+    usage.lastReel === null ? '' : `Last reel: ${money(usage.lastReel)}.`,
+    'That’s Claude Code’s estimate at API prices. On a Claude plan you aren’t billed for it; it counts toward your limits.',
+  ].filter(Boolean).join('\n');
+}
 
 const list = (names) => names.map((name) => `/${name}`).join(', ');
 
@@ -25,6 +46,24 @@ export class Bridge {
     saveState(this.state);
   }
 
+  tally() {
+    return (this.state.usage ||= { since: new Date().toISOString().slice(0, 10), usd: 0, reels: 0, chats: 0, lastReel: null });
+  }
+
+  /** Settings for one run of Claude, and a running total of what it used. */
+  options(kind, extra = {}) {
+    const { model, effort } = { ...loadConfig(), ...this.boost };
+    const onUsage = (answer) => {
+      const usage = this.tally();
+      const usd = answer.total_cost_usd || 0;
+      usage.usd += usd;
+      if (kind === 'chat') usage.chats += 1;
+      else usage.lastReel += usd;
+      log('used', kind, model, effort, `$${usd.toFixed(4)}`, `turns=${answer.num_turns}`);
+    };
+    return { model, effort, onUsage, ...extra };
+  }
+
   async handle(message) {
     if (message.reel) return this.reel(message);
     if (!message.text) return this.send("I can only open reels, video links and text so far.");
@@ -33,6 +72,13 @@ export class Bridge {
     if (command?.name === 'help') return this.send(HELP);
     if (command?.name === 'undo') return this.undo();
     if (command?.name === 'list') return this.list();
+    if (command?.name === 'usage') return this.send(describeUsage(this.state.usage));
+    if (command?.name === 'set') return this.send(change(command.key, command.value));
+    if (command?.name === 'settings') {
+      const { model, effort, install } = loadConfig();
+      return this.send(`Model: ${model} (${MODELS.join(', ')})\nEffort: ${effort} (${EFFORTS.join(', ')})\nInstalls: ${install === 'auto' ? 'clean skills on their own, anything else asks' : 'always ask'}\n\nTo change one, say "model sonnet" or "effort medium". Haiku on low uses the least.`);
+    }
+    if (command?.name === 'harder' && this.state.lastReel) return this.harder();
     if (command?.name === 'new') {
       this.state.chatSession = null;
       return this.send('Fresh start. What’s up?');
@@ -46,8 +92,21 @@ export class Bridge {
     return this.chat(message.text);
   }
 
+  /** One more look at the last reel with a stronger model, without changing the settings. */
+  async harder() {
+    this.boost = { model: loadConfig().model === 'haiku' ? 'sonnet' : 'opus', effort: 'medium' };
+    try {
+      return await this.reel({ ...this.state.lastReel, id: `${this.state.lastReel.id}x` });
+    } finally {
+      this.boost = null;
+    }
+  }
+
   async reel(message) {
-    const config = loadConfig();
+    this.state.lastReel = { id: message.id, reel: message.reel, text: message.text };
+    const usage = this.tally();
+    usage.reels += 1;
+    usage.lastReel = 0;
     const folder = path.join(paths.jobs, message.id.replace(/\W/g, ''));
     const staged = path.join(paths.staged, message.id.replace(/\W/g, ''));
     fs.rmSync(folder, { recursive: true, force: true });
@@ -56,7 +115,7 @@ export class Bridge {
     try {
       const reel = await this.watch(message.reel, folder, this.refresh);
       log('watched', reel.url || 'reel', `sheets=${reel.sheets.length}`, `transcript=${reel.transcript.length}`);
-      const found = await this.claude.identify(reel, message.text, { cwd: folder, model: config.model });
+      const found = await this.claude.identify(reel, message.text, this.options('find', { cwd: folder }));
       log('found', JSON.stringify({ kind: found.kind, title: found.title, repo: found.repo, skills: found.skills, confidence: found.confidence }));
 
       if (found.kind === 'technique' && found.draft?.body) {
@@ -99,14 +158,14 @@ export class Bridge {
     for (const skill of chosen) {
       const label = chosen.length > 1 ? `${skill.name}: ` : '';
       const plain = skills.inspect(skill.staged);
-      const verdict = await this.claude.review(skill.staged, found, { model: config.model });
+      const verdict = await this.claude.review(skill.staged, found, this.options('check'));
       log('checked', skill.name, JSON.stringify({ plain, safe: verdict.safe, concerns: verdict.concerns }));
       does.push(label + verdict.does);
       reasons.push(...plain.map((reason) => label + reason));
       if (!verdict.safe) reasons.push(...(verdict.concerns.length ? verdict.concerns : ['it didn’t pass my safety check']).map((reason) => `⚠️ ${label}${reason}`));
       if (skills.exists(skill.name)) reasons.push(`you already have a /${skill.name}, and this would replace it`);
     }
-    if (found.confidence !== 'high') reasons.push(`I’m not certain this is the one in the reel (${found.evidence})`);
+    if (found.confidence !== 'high') reasons.push(`I’m not certain this is the one in the reel (${found.evidence}). Say "try harder" to have a stronger model look`);
     const about = `${found.title}: ${chosen.length > 5 ? found.summary : does.join('\n')}\n${intro}`;
     if (config.install === 'auto' && !reasons.length) return this.install(chosen, about);
     this.state.pending = { type: 'install', skills: chosen };
@@ -139,7 +198,7 @@ export class Bridge {
   }
 
   async chat(text) {
-    const options = { cwd: paths.workspace, model: loadConfig().model };
+    const options = this.options('chat', { cwd: paths.workspace });
     const answer = await this.claude.chat(text, this.state.chatSession, options).catch((error) => {
       if (!this.state.chatSession || !/no conversation found/i.test(error.message)) throw error;
       return this.claude.chat(text, null, options);

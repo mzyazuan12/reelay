@@ -22,9 +22,14 @@ const DEFAULTS = {
   // "auto": plain-text skills that pass every check install straight away; anything else asks first.
   // "ask": always ask first.
   install: 'auto',
-  model: 'sonnet',
+  // Measured on real videos: the cheapest setting found the same skills as the costly ones.
+  model: 'haiku',
+  effort: 'low',
   pollSeconds: 15,
 };
+
+export const MODELS = ['haiku', 'sonnet', 'opus'];
+export const EFFORTS = ['low', 'medium', 'high'];
 
 export function ensureHome() {
   fs.mkdirSync(HOME, { recursive: true, mode: 0o700 });
@@ -50,7 +55,7 @@ function writeJson(file, value) {
 export const loadConfig = () => ({ ...DEFAULTS, ...readJson(paths.config, {}) });
 export const saveConfig = (config) => writeJson(paths.config, config);
 
-export const loadState = () => ({ since: 0, seen: [], jobs: [], pending: null, installs: [], chatSession: null, ...readJson(paths.state, {}) });
+export const loadState = () => ({ since: 0, seen: [], jobs: [], pending: null, installs: [], chatSession: null, lastReel: null, usage: null, ...readJson(paths.state, {}) });
 export const saveState = (state) => writeJson(paths.state, { ...state, seen: state.seen.slice(-200), installs: state.installs.slice(-50) });
 
 export function log(...parts) {

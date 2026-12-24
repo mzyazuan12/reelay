@@ -87,6 +87,10 @@ export function readCommand(text) {
   if (/^(skills|list)$/.test(clean)) return { name: 'list' };
   if (/^(new|new chat|reset)$/.test(clean)) return { name: 'new' };
   if (/^(help|\?)$/.test(clean)) return { name: 'help' };
+  if (/^(settings|usage)$/.test(clean)) return { name: clean };
+  if (/^try harder$/.test(clean)) return { name: 'harder' };
+  const setting = clean.match(/^(model|effort)[\s:=]+(\w+)$/);
+  if (setting) return { name: 'set', key: setting[1], value: setting[2] };
   return null;
 }
 

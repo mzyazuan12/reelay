@@ -1,5 +1,7 @@
 // Runs the Claude Code that is already installed and signed in on this computer.
 // Reelay never sees your Claude login: it only starts the "claude" program.
+import fs from 'node:fs';
+import path from 'node:path';
 import { run } from './run.js';
 
 const string = { type: 'string' };
@@ -36,23 +38,39 @@ function claudeEnv() {
   return env;
 }
 
-async function ask(prompt, args, { cwd, model, timeout = 420_000 }) {
-  const result = await run('claude', ['-p', '--output-format', 'json', '--model', model, '--strict-mcp-config', '--no-chrome', ...args], { input: prompt, cwd, timeout, env: claudeEnv() });
-  let answer;
-  try {
-    answer = JSON.parse(result.stdout);
-  } catch {
-    throw new Error((result.stdout || result.stderr).trim().slice(0, 300) || 'Claude did not answer');
+function lastResult(output) {
+  for (const line of output.trimEnd().split('\n').reverse()) {
+    try {
+      const entry = JSON.parse(line);
+      if (entry.type === 'result') return entry;
+    } catch {}
   }
-  if (Array.isArray(answer)) answer = answer.findLast((entry) => entry.type === 'result');
-  if (!answer || answer.is_error) throw new Error(answer?.result || `Claude stopped early (${answer?.subtype || 'no result'})`);
+  return null;
+}
+
+/** `images` go in with the prompt. Letting Claude open them one by one costs several extra round trips. */
+async function ask(prompt, args, { cwd, model, effort, onUsage, images = [], timeout = 420_000 }) {
+  const content = [
+    ...images.map((file) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: fs.readFileSync(path.join(cwd, file)).toString('base64') } })),
+    { type: 'text', text: prompt },
+  ];
+  const result = await run(
+    'claude',
+    ['-p', '--verbose', '--input-format', 'stream-json', '--output-format', 'stream-json', '--model', model, '--effort', effort, '--strict-mcp-config', '--no-chrome', ...args],
+    { input: `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`, cwd, timeout, env: claudeEnv() },
+  );
+  const answer = lastResult(result.stdout);
+  if (!answer) throw new Error((result.stderr.trim() || 'Claude stopped without answering').slice(0, 300));
+  onUsage?.(answer);
+  if (answer.is_error) throw new Error(answer.result || `Claude stopped early (${answer.subtype})`);
   return answer;
 }
 
 async function askForJson(prompt, schema, tools, options) {
   const answer = await ask(
     prompt,
-    ['--restricted', '--tools', tools, '--allowedTools', tools, '--permission-mode', 'dontAsk', '--no-session-persistence', '--json-schema', JSON.stringify(schema)],
+    // A short system prompt: the full Claude Code one costs thousands of tokens and isn't needed here.
+    ['--restricted', '--system-prompt', 'You find and check Claude Code skills for Reelay. Work quickly: use as few tool calls as you need, then answer.', '--tools', tools, '--allowedTools', tools, '--permission-mode', 'dontAsk', '--no-session-persistence', '--json-schema', JSON.stringify(schema)],
     options,
   );
   if (!answer.structured_output) throw new Error('Claude did not give a usable answer');
@@ -74,7 +92,7 @@ export function identify(reel, note, options) {
   return askForJson(
     `Someone sent you a reel because they want what it shows added to their Claude Code as a skill.
 
-First read every frame sheet in the current folder: ${reel.sheets.join(', ') || '(none, only the caption is available)'}. Frames run left to right, in order. Read the text on screen closely: repo names, commands and URLs matter most.
+${reel.sheets.length ? 'The images above are frames from the reel, in order, left to right.' : 'The video was not available, only the details below.'} Read the text on screen closely: repo names, commands and URLs matter most.
 
 Then work out what the reel is recommending and find the real thing online.
 - "skill": a published Claude skill, or a plugin or repo that contains SKILL.md files. Open the GitHub page and confirm it exists and matches the reel before giving "repo". If several repos share the name, choose the one whose owner, star count or wording matches the reel. Creators often hide the name ("comment SKILL and I'll send it"); search for it, and lower the confidence if you are guessing.
@@ -87,8 +105,8 @@ ${note ? `\nThe person added this note, which you should follow: ${JSON.stringif
 Reel details:
 ${evidence}`,
     FOUND,
-    'Read,Glob,WebSearch,WebFetch',
-    options,
+    'WebSearch,WebFetch',
+    { ...options, images: reel.sheets },
   );
 }
 

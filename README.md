@@ -38,6 +38,9 @@ Reelay starts by itself when you log in. The computer has to be awake to answer;
 | `undo` | Removes the last install and restores what it replaced |
 | `skills` | Lists what it installed |
 | `new` | Starts a fresh chat |
+| `settings` | Shows the Claude model and effort. Change them with `model sonnet` or `effort medium` |
+| `usage` | How much it has used |
+| `try harder` | Looks at the last reel again with a stronger model |
 | Anything else | A normal chat with Claude |
 
 If no skill has been published but the reel teaches a technique, Claude writes a skill from it. For apps and MCP servers it sends you the link and installs nothing.
@@ -54,6 +57,12 @@ No check catches everything. To approve every install yourself:
 reelay mode ask
 ```
 
+## How much it uses
+
+Reelay starts on the cheapest setting, Haiku on low effort. On three real videos it found the right skill or technique each time, for about half a cent per reel at API prices. Sonnet found the same ones for 6 to 7 cents. On a Claude plan you aren't billed for this; it counts toward your limits.
+
+Your Claude Code settings don't affect the reel checks, and these settings don't affect Claude Code. When Reelay isn't sure about a reel it says so and asks, and `try harder` spends more on that one reel only.
+
 ## Before you use it
 
 - **Instagram's terms don't allow automated use without permission.** Reelay reads and sends messages through a normal signed-in Chrome window, and Instagram could restrict or ban that account. Use a spare account, never your main one. If Instagram asks for a security check, Reelay stops and leaves it to you.
@@ -69,6 +78,9 @@ reelay mode ask
 reelay status      see if everything is working
 reelay try <link>  test a reel without Instagram
 reelay mode ask    always ask before installing (or: auto)
+reelay model haiku haiku (cheapest), sonnet or opus
+reelay effort low  low (cheapest), medium or high
+reelay usage       how much it has used
 reelay start|stop  turn it on or off
 reelay setup       sign in or pair again
 reelay uninstall   remove it
