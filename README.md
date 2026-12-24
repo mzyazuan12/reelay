@@ -1,15 +1,54 @@
 # Reelay
 
-Share a reel to Claude. It watches the reel, finds the skill and installs it on your Mac.
+Send a reel to Claude. It watches the reel, finds the skill and installs it on your Mac.
 
-1. On your iPhone, tap **Share** on a reel, then **Share to…**, then **Send to Claude**.
-2. Your Mac shows what it found: *"Installed ✅ Use /frontend-design in Claude Code."*
+[![Setting up Reelay: run one command, sign in with a spare account, text it the code, then send any reel](docs/setup.webp)](docs/setup.mp4)
 
-It uses the Claude Code already signed in on your Mac, with your own plan and limits. It never signs in to Instagram.
+**[Watch it with narration](docs/setup.mp4)** (45 seconds)
 
-## Set it up
+It uses the Claude Code already signed in on your Mac, with your own plan and limits.
 
-You need a Mac with [Claude Code](https://claude.com/claude-code) and [Homebrew](https://brew.sh), and an iPhone on the same Apple Account.
+## Pick how you send reels
+
+| | Chat in Instagram | Share button |
+|---|---|---|
+| **Send a reel** | Share, tap Claude, send | Share, Share to…, Send to Claude |
+| **You get the answer** | In the chat, on your phone | On your Mac |
+| **You need** | A spare Instagram account and Google Chrome | An iPhone on the same Apple Account |
+| **Risk** | **Instagram could restrict or ban the spare account** | None to your Instagram account |
+
+Both need a Mac with [Claude Code](https://claude.com/claude-code) (signed in) and [Homebrew](https://brew.sh). You can switch at any time by running the other setup.
+
+## Set up the Instagram chat
+
+This is the one in the video.
+
+> [!WARNING]
+> Instagram's terms don't allow automated use without permission. Use a spare account, never your main one. This mode is new and has been tested on one real account.
+
+**1. Run one command**
+
+```bash
+git clone https://github.com/mzyazuan12/reelay && ./reelay/install.sh instagram
+```
+
+It installs the tools it needs and checks that everything is ready. If a line shows ✗, it tells you how to fix it.
+
+**2. Sign in with a spare account**
+
+A Chrome window opens. Sign in there with the spare Instagram account, which becomes Claude's. Back in Terminal, check the name it shows and type `y`. If it's the wrong account, type `n` to sign in again.
+
+**3. Text it the code**
+
+Terminal shows a code such as `pair 482913`. Send it to Claude's account from your own. If the Chrome window lists it under Requests, click **Accept**. Then press Return in Terminal.
+
+**4. Send any reel**
+
+Claude replies "Connected!" From then on it answers only you. It checks for new messages about every 40 seconds.
+
+You can also just talk to it, or say `undo`, `skills`, `usage`, `settings` or `help`.
+
+## Set up the share button
 
 ```bash
 git clone https://github.com/mzyazuan12/reelay && ./reelay/install.sh
@@ -17,14 +56,15 @@ git clone https://github.com/mzyazuan12/reelay && ./reelay/install.sh
 
 A "Send to Claude" button opens. Click **Add Shortcut**, and you're done. If macOS asks whether Reelay (node) can use iCloud Drive, click Allow.
 
-The button should reach your iPhone through iCloud. If it doesn't, turn on iCloud sync for Shortcuts on both devices, or open [the button](shortcut/Send%20to%20Claude.shortcut) on your iPhone and add it there.
+To use it, tap **Share** on a reel, then **Share to…**, then **Send to Claude**.
+
+The button should reach your iPhone through iCloud. If it doesn't, turn on iCloud sync for Shortcuts on both devices, or open [the button](shortcut/Send%20to%20Claude.shortcut) on your iPhone and add it there. You can also copy a link and run the button from the Shortcuts app.
 
 ## Good to know
 
 - It works with public reels, TikToks and YouTube Shorts. Private reels can't be opened.
-- You can also copy a link and run the button from the Shortcuts app, on your phone or Mac.
-- Links wait in iCloud while your Mac sleeps, and are handled when it wakes.
-- When Reelay needs a decision, a window with buttons appears on your Mac.
+- Reels wait while your Mac sleeps, and are handled when it wakes.
+- When Reelay needs a decision, it asks in the chat, or in a window on your Mac if you use the share button.
 - If no skill has been published but the reel teaches a technique, Claude writes a skill from it. For apps and MCP servers it shows you the link and installs nothing.
 - `reelay undo` removes the last install and restores what it replaced.
 
@@ -50,7 +90,9 @@ Change the setting with `reelay model sonnet` or `reelay effort medium`, and see
 
 ## Privacy
 
-Links travel through your own iCloud. The video is downloaded to your Mac without any account, and its frames, caption and transcript go to Claude to be read. Reelay runs the `claude` program and never touches your Claude login.
+With the share button, links travel through your own iCloud and Reelay never signs in to Instagram. With the Instagram chat, the spare account stays signed in, in a Chrome profile kept in `~/.reelay` on your Mac.
+
+Either way, the video is downloaded to your Mac, and its frames, caption and transcript go to Claude to be read. Reelay runs the `claude` program and never touches your Claude login.
 
 ## Commands
 
@@ -69,15 +111,13 @@ reelay uninstall           remove it
 
 If something goes wrong, look in `~/.reelay/reelay.log`.
 
-## Chatting inside Instagram (experimental)
-
-`reelay setup instagram` lets you message Claude in Instagram instead, by running a spare account in a Chrome window on your computer. **Instagram's terms don't allow automated use without permission, so it could restrict or ban that account.** Never use your main one. This mode hasn't been tested end to end on a real account.
-
 ## Development
 
 ```bash
 npm install && npm test
 python3 shortcut/build.py   # rebuilds the share button
 ```
+
+The setup video is made with [HyperFrames](https://hyperframes.heygen.com) from [`film/`](film). The narrator is Kokoro, an open voice model, and the font is [Geist](film/assets/fonts/LICENSE.txt).
 
 MIT licensed. Not affiliated with Anthropic, Apple or Meta.

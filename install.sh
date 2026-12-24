@@ -47,4 +47,5 @@ mkdir -p "$HOME/.local/bin"
 ln -sf "$TARGET/app/bin/reelay.js" "$HOME/.local/bin/reelay"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "Tip: add ~/.local/bin to your PATH to use the reelay command anywhere." ;; esac
 
-[ "${1:-}" = "--no-setup" ] || node "$TARGET/app/bin/reelay.js" setup
+# "install.sh instagram" sets up the Instagram chat, "install.sh" alone the share button.
+[ "${1:-}" = "--no-setup" ] || node "$TARGET/app/bin/reelay.js" setup "$@"

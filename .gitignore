@@ -1,3 +1,9 @@
 node_modules/
 .DS_Store
 *.log
+film/.hyperframes/
+film/.media/
+film/snapshots/
+film/renders/
+film/SPEC.md
+film/node_modules/
