@@ -39,7 +39,7 @@ fi
 echo "Installing Reelay..."
 rm -rf "$TARGET/app.new"
 mkdir -p "$TARGET/app.new"
-cp -R "$HERE/bin" "$HERE/src" "$HERE/shortcut" "$HERE/package.json" "$HERE/package-lock.json" "$TARGET/app.new/"
+cp -R "$HERE/bin" "$HERE/src" "$HERE/shortcut" "$HERE/assets" "$HERE/package.json" "$HERE/package-lock.json" "$TARGET/app.new/"
 (cd "$TARGET/app.new" && npm ci --omit=dev --silent --no-audit --no-fund)
 rm -rf "$TARGET/app"
 mv "$TARGET/app.new" "$TARGET/app"

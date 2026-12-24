@@ -4,11 +4,13 @@
 // messages, so there are no addresses or keys here to go stale.
 // Writing: we type in the message box, like you would.
 import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { paths } from './config.js';
 import { mediaFrom, readNode, reelCode, splitText } from './messages.js';
 
 const ORIGIN = 'https://www.instagram.com';
+const PICTURE = fileURLToPath(new URL('../assets/claude.jpg', import.meta.url));
 
 export class SignedOut extends Error {
   constructor() {
@@ -185,6 +187,35 @@ export class Instagram {
       .map(readNode)
       .filter((message) => message.from === ownerId && message.at > since)
       .sort((a, b) => a.at - b.at);
+  }
+
+  /** Give the signed-in account Claude's picture. Leaves the chat, so open it again afterwards. */
+  async setPicture(file = PICTURE) {
+    await this.load('/accounts/edit/');
+    const picker = this.page.locator('input[type="file"][accept*="image/jpeg"]').first();
+    await picker.waitFor({ state: 'attached', timeout: 30_000 });
+    const saved = this.page.waitForResponse((response) => /SetProfilePic/.test(response.request().headers()['x-fb-friendly-name'] || ''), { timeout: 60_000 });
+    await picker.setInputFiles(file);
+    const response = await saved; // sent once the upload has finished
+    if (!response.ok() || parseLines(await response.text()).some((answer) => answer.errors)) throw new Error(`Instagram didn’t take the picture (HTTP ${response.status()})`);
+  }
+
+  /** Call the signed-in account by a nickname. Only people in the open chat see it. */
+  async setNickname(account, name) {
+    const button = (label) => this.page.getByRole('button', { name: label, exact: true });
+    const details = this.page.locator('[aria-label="Conversation information"]').first();
+    await details.click({ timeout: 20_000 });
+    await button('Nicknames').click({ timeout: 20_000 });
+    const dialog = this.page.getByRole('dialog');
+    await dialog.getByText(account, { exact: true }).first().click({ timeout: 20_000 });
+    const box = dialog.locator('input[name="nickname"]');
+    if ((await box.inputValue({ timeout: 20_000 })) !== name) {
+      await box.fill(name);
+      await dialog.locator('[role="button"]:has(> div > [aria-label="Save"])').click({ timeout: 20_000 });
+      await dialog.getByText(name, { exact: true }).first().waitFor({ timeout: 20_000 });
+    }
+    await dialog.locator('[role="button"]:has(> div > [aria-label="Close"])').click({ timeout: 20_000 });
+    await details.click({ timeout: 20_000 });
   }
 
   async send(text) {

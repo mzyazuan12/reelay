@@ -10,7 +10,7 @@ import { ensureHome, HOME, loadConfig, loadHistory, loadState, paths, saveConfig
 import { Instagram, SlowDown } from '../src/instagram.js';
 import { findVideoLink } from '../src/messages.js';
 import { has, run } from '../src/run.js';
-import { removeService, runningPid, serve, startService, stopService } from '../src/service.js';
+import { introduce, removeService, runningPid, serve, startService, stopService } from '../src/service.js';
 
 const [command = 'help', ...args] = process.argv.slice(2);
 const say = (text = '') => console.log(text);
@@ -95,7 +95,7 @@ async function setupInstagram() {
       await waitFor(instagram, () => instagram.accountId(), 1500);
       const name = await waitFor(instagram, () => instagram.username(), 10_000);
       // No default: a stray Return must not hand over someone's main account.
-      const answer = await ask(`\n   Signed in as @${name}. Is this Claude’s spare account? Type y or n: `);
+      const answer = await ask(`\n   Signed in as @${name}. Is this Claude’s spare account? It will get Claude’s picture. Type y or n: `);
       if (/^y/i.test(answer)) username = name;
       else if (/^n/i.test(answer)) {
         await instagram.close();
@@ -119,7 +119,9 @@ async function setupInstagram() {
     saveConfig({ ...loadConfig(), mode: 'instagram', account: username, ownerId: pairing.ownerId, owner: pairing.owner, threadId: pairing.threadId, threadKey: pairing.threadKey, pairedAt: pairing.at });
     saveState({ ...loadState(), since: pairing.at, jobs: [], pending: null, waiting: [], limit: null });
     await instagram.openChat(pairing);
-    await instagram.send(`Connected! I only listen to you.\n\n${HELP}`);
+    await instagram.send(`Connected! I only answer you. ${HELP}`);
+    say('\n   Giving the account Claude’s name and picture…');
+    await introduce(instagram, loadConfig()).catch(() => {}); // the service tries again
     say(`\n   Paired with @${pairing.owner || pairing.ownerId}. Claude ignores everyone else.`);
     paired = true;
   } finally {

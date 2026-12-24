@@ -97,14 +97,14 @@ export function findSkills(root, folder = '', wanted = []) {
   let doubt = '';
   if (names.length && !named.skills.length && base !== root) {
     named = match(listSkills(root, root));
-    if (named.skills.length) doubt = `the reel names ${slashed(named.skills.map((skill) => skill.name))}, but the link I found goes to ${here.length === 1 ? slashed([here[0].name]) : `the folder "${folder}"`}`;
+    if (named.skills.length) doubt = `the reel names ${slashed(named.skills.map((skill) => skill.name))}, but the link goes to ${here.length === 1 ? slashed([here[0].name]) : `the folder "${folder}"`}`;
   }
   if (named.skills.length) {
-    if (named.absent.length) doubt = [doubt, `the reel also names ${slashed(named.absent)}, which I couldn’t find there`].filter(Boolean).join(', and ');
+    if (named.absent.length) doubt = [doubt, `the reel also names ${slashed(named.absent)}, which isn’t there`].filter(Boolean).join(', and ');
     return { skills: named.skills, exact: true, doubt };
   }
   if (names.length) doubt = `the reel calls it ${slashed(names)}, but ${here.length === 1 ? `the only skill there is ${slashed([here[0].name])}` : 'nothing there has that name'}`;
-  else if (missing) doubt = `the link points to a folder that isn’t there ("${folder}")`;
+  else if (missing) doubt = `the link’s folder isn’t there ("${folder}")`;
   return { skills: here, exact: here.length === 1, doubt };
 }
 
@@ -131,17 +131,17 @@ export function inspect(folder) {
   if (files.length > MAX_FILES || bytes > MAX_BYTES) throw new Error(`that skill is too big (${files.length} files, ${Math.round(bytes / 1048576)} MB).`);
   const reasons = [];
   const code = files.filter((file) => file.executable || !TEXT_ONLY.test(file.path));
-  if (code.length) reasons.push(`it includes ${code.length} file${code.length > 1 ? 's' : ''} Claude could run (${code.slice(0, 3).map((file) => file.path).join(', ')}${code.length > 3 ? '…' : ''})`);
-  if (files.some((file) => file.link)) reasons.push('it includes unusual linked files');
+  if (code.length) reasons.push('has scripts');
+  if (files.some((file) => file.link)) reasons.push('has unusual linked files');
   const main = fs.readFileSync(path.join(folder, 'SKILL.md'), 'utf8');
   const fields = frontmatter(main);
-  if (!fields) reasons.push('its description is missing or damaged');
-  if (fields && 'hooks' in fields) reasons.push('it runs commands on its own (hooks)');
-  if (fields && 'allowed-tools' in fields) reasons.push('it gives itself permission to use tools without asking you');
+  if (!fields) reasons.push('has a missing or damaged description');
+  if (fields && 'hooks' in fields) reasons.push('runs commands on its own (hooks)');
+  if (fields && 'allowed-tools' in fields) reasons.push('gives itself permission to skip asking you');
   const markdown = files.filter((file) => /\.mdx?$/i.test(file.path)).map((file) => fs.readFileSync(path.join(folder, file.path), 'utf8')).join('\n');
-  if (/(^|\s)!`[^`]+`|^\s*(`{3,}|~{3,})!/m.test(markdown)) reasons.push('it runs commands as soon as it opens');
-  if (/\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b/.test(markdown)) reasons.push('it downloads and runs code');
-  if (/[\u200B-\u200F\u202A-\u202E\u2060-\u2064]|[\u{E0000}-\u{E007F}]/u.test(markdown)) reasons.push('it contains invisible text');
+  if (/(^|\s)!`[^`]+`|^\s*(`{3,}|~{3,})!/m.test(markdown)) reasons.push('runs commands as soon as it opens');
+  if (/\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b/.test(markdown)) reasons.push('downloads and runs code');
+  if (/[\u200B-\u200F\u202A-\u202E\u2060-\u2064]|[\u{E0000}-\u{E007F}]/u.test(markdown)) reasons.push('has invisible text');
   return reasons;
 }
 

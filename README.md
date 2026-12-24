@@ -44,7 +44,7 @@ Terminal shows a code such as `pair 482913`. Send it to Claude's account from yo
 
 **4. Send any reel**
 
-Claude replies "Connected!" From then on it answers only you. It checks for new messages about every 40 seconds.
+Claude replies "Connected!" and gives its account the Claude picture, and the nickname Claude in your chat. From then on it answers only you. It checks for new messages about every 40 seconds.
 
 You can also just talk to it, or say `undo`, `skills`, `usage`, `settings` or `help`.
 
@@ -65,6 +65,7 @@ The button should reach your iPhone through iCloud. If it doesn't, turn on iClou
 - It works with public reels, TikToks and YouTube Shorts. Private reels can't be opened.
 - Reels wait while your Mac sleeps, and are handled when it wakes.
 - If your Claude limit runs out, Reelay keeps the reel and does it after the reset. You don't need to send it again.
+- It tells you how it's going: watched, found, checking, done.
 - You can send several reels in a row. If more than one needs a decision, Reelay asks about them one at a time, and an answer only counts for a question you've already been asked.
 - When Reelay needs a decision, it asks in the chat, or in a window on your Mac if you use the share button.
 - If no skill has been published but the reel teaches a technique, Claude writes a skill from it. For apps and MCP servers it shows you the link and installs nothing.
@@ -122,4 +123,4 @@ python3 shortcut/build.py   # rebuilds the share button
 
 The video is drawn by code in [`film/`](film). Its music is "MTA" by Kevin MacLeod (incompetech.com), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The sound effects, voices and fonts are listed in [the credits](film/CREDITS.md).
 
-MIT licensed. Not affiliated with Anthropic, Apple or Meta.
+MIT licensed. Not affiliated with Anthropic, Apple or Meta. The Claude name and logo belong to Anthropic.

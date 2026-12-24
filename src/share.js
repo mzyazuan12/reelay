@@ -63,9 +63,9 @@ export class ScreenBridge extends Bridge {
   words = {
     confirm: '',
     pick: 'Hold ⌘ to pick more than one.',
-    undo: 'To remove it, run: reelay undo',
-    harder: '"Try harder" has a stronger model look',
-    resend: 'Share it again after finding its GitHub link.',
+    undo: 'To remove: reelay undo',
+    harder: '"Try harder" takes a closer look.',
+    resend: '',
   };
 
   constructor({ ui = screen, ...options }) {
@@ -79,8 +79,11 @@ export class ScreenBridge extends Bridge {
     this.ui = ui;
   }
 
+  /** Notifications pile up on a Mac, so only the start and the answer are shown. */
+  async update() {}
+
   async handle(message) {
-    if (!message.reel && !message.text) return this.send('That share didn’t have a reel or video link in it.');
+    if (!message.reel && !message.text) return this.send('That share had no reel or video link in it.');
     Object.assign(this.state, { pending: null, waiting: [] }); // a window from before a restart is gone
     await super.handle(message);
     while (this.state.pending) {

@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { Bridge } from './bridge.js';
 import { UsageLimit } from './claude.js';
-import { HOME, loadConfig, loadState, log, paths, saveState } from './config.js';
+import { HOME, loadConfig, loadState, log, paths, saveConfig, saveState } from './config.js';
 import { Instagram, SignedOut, SlowDown } from './instagram.js';
 import { joinNotes } from './messages.js';
 import { run } from './run.js';
@@ -61,7 +61,7 @@ export async function drain(state, bridge, save) {
     if (job.attempts >= 1) {
       // The computer stopped halfway through this one. Don't risk repeating it.
       finish();
-      await bridge.send(job.reel ? 'I got interrupted during that reel. Send it again if you still want it.' : 'I got interrupted. Please send that again.');
+      await bridge.send(job.reel ? 'I got interrupted. Please send that reel again.' : 'I got interrupted. Please send that again.');
       continue;
     }
     if (bridge.mustWait(job)) {
@@ -97,7 +97,7 @@ export async function drain(state, bridge, save) {
 function describeLimit({ until, model }, job) {
   const day = until && new Date(until).toDateString() !== new Date().toDateString() ? { weekday: 'long' } : {};
   const time = until && new Date(until).toLocaleString('en-US', { ...day, hour: 'numeric', minute: '2-digit' });
-  return `Your Claude limit${model ? ` for ${model}` : ''} is used up${until ? ` until ${time}` : ''}. I’ve kept this ${job.reel ? 'reel' : 'message'} and will do it ${until ? 'then' : 'as soon as Claude works again'}. No need to send it again.`;
+  return `Claude limit${model ? ` for ${model}` : ''} reached${until ? ` until ${time}` : ''}. I kept this ${job.reel ? 'reel' : 'message'} and will do it ${until ? 'then' : 'when it resets'}.`;
 }
 
 export async function serve() {
@@ -142,6 +142,37 @@ export async function handleShared(options = {}) {
   return shared.length;
 }
 
+/**
+ * Make the account look like Claude: its picture, and "Claude" as its name in the chat. Runs once, by itself, right
+ * after pairing. If Instagram says no, everything else still works, and it tries again at the next start, twice more.
+ */
+export async function introduce(instagram, config) {
+  const { account } = config;
+  const profile = config.profile?.account === account ? config.profile : { account, tries: 0 };
+  if ((profile.picture && profile.name) || profile.tries >= 3) return;
+  const save = (change) => saveConfig({ ...loadConfig(), profile: Object.assign(profile, change) });
+  save({ tries: profile.tries + 1 });
+  const attempt = async (key, step) => {
+    if (profile[key]) return;
+    try {
+      await step();
+      save({ [key]: true });
+      log('set the Claude', key);
+    } catch (error) {
+      if (error instanceof SignedOut || error instanceof SlowDown) throw error;
+      log('could not set the Claude', key, error.message.split('\n')[0]);
+    }
+  };
+  try {
+    await attempt('picture', () => instagram.setPicture());
+    await instagram.openChat(config);
+    await attempt('name', () => instagram.setNickname(account, 'Claude'));
+  } finally {
+    // Start from a clean page, whatever is still open on this one.
+    if (!profile.name || !profile.picture) await instagram.openChat(config);
+  }
+}
+
 async function serveInstagram(config) {
   let instagram;
   const stop = async () => {
@@ -152,7 +183,8 @@ async function serveInstagram(config) {
 
   try {
     instagram = await Instagram.open({ page: null });
-    await instagram.openChat(config);
+    await introduce(instagram, config);
+    if (!instagram.threadId) await instagram.openChat(config);
     const state = loadState();
     state.since ||= config.pairedAt;
     const bridge = new Bridge({
