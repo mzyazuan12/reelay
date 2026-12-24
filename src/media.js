@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { paths } from './config.js';
+import { log, paths } from './config.js';
 import { has, run } from './run.js';
 
 const MAX_BYTES = 200 * 1024 * 1024;
@@ -90,14 +90,22 @@ async function makeSheets(file, folder) {
   return fs.readdirSync(folder).filter((name) => /^frames-\d+\.jpg$/.test(name)).sort();
 }
 
-async function transcribe(file, folder) {
+export async function transcribe(file, folder) {
   if (!fs.existsSync(paths.model) || !(await has('whisper-cli'))) return '';
   const wav = path.join(folder, 'audio.wav');
   const audio = await run('ffmpeg', ['-v', 'error', '-y', '-i', file, '-vn', '-ac', '1', '-ar', '16000', wav], { timeout: 120_000 });
   if (audio.code !== 0) return '';
-  const result = await run('whisper-cli', ['-m', paths.model, '-l', 'auto', '-nt', '-np', '-f', wav], { timeout: 300_000 });
-  fs.rmSync(wav, { force: true });
-  return result.code === 0 ? result.stdout.trim() : '';
+  try {
+    // The graphics chip is quicker but isn't always available to background programs. The processor always is.
+    for (const extra of [[], ['--no-gpu']]) {
+      const result = await run('whisper-cli', ['-m', paths.model, '-l', 'auto', '-nt', '-np', ...extra, '-f', wav], { timeout: 300_000 }).catch((error) => ({ code: error.message }));
+      if (result.code === 0) return result.stdout.trim();
+      log('speech to text failed', extra.length ? 'without the graphics chip too' : 'on the graphics chip', `(${result.code})`);
+    }
+    return '';
+  } finally {
+    fs.rmSync(wav, { force: true });
+  }
 }
 
 export async function watchReel(reel, folder, refresh) {

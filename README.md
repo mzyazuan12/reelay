@@ -64,6 +64,8 @@ The button should reach your iPhone through iCloud. If it doesn't, turn on iClou
 
 - It works with public reels, TikToks and YouTube Shorts. Private reels can't be opened.
 - Reels wait while your Mac sleeps, and are handled when it wakes.
+- If your Claude limit runs out, Reelay keeps the reel and does it after the reset. You don't need to send it again.
+- You can send several reels in a row. If more than one needs a decision, Reelay asks about them one at a time, and an answer only counts for a question you've already been asked.
 - When Reelay needs a decision, it asks in the chat, or in a window on your Mac if you use the share button.
 - If no skill has been published but the reel teaches a technique, Claude writes a skill from it. For apps and MCP servers it shows you the link and installs nothing.
 - `reelay undo` removes the last install and restores what it replaced.
@@ -72,7 +74,7 @@ The button should reach your iPhone through iCloud. If it doesn't, turn on iClou
 
 A skill is a set of instructions your Claude will follow, so a bad one can do harm. Reelay checks every skill twice: once with fixed rules, and once with a separate Claude that can only read files.
 
-It installs without asking only when the skill is plain text, passes both checks and is clearly the one in the reel. It asks for a yes first when the skill contains scripts, can run commands, gives itself permissions, would replace one you have, or looks wrong in any way.
+It installs without asking only when the skill is plain text, passes both checks and is clearly the one in the reel. It asks for a yes first when the skill contains scripts, can run commands, gives itself permissions, would replace one you have, or looks wrong in any way, such as a link and a name that don't match.
 
 No check catches everything. To approve every install yourself:
 

@@ -5,11 +5,12 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { Bridge } from './bridge.js';
+import { UsageLimit } from './claude.js';
 import { HOME, loadConfig, loadState, log, paths, saveState } from './config.js';
 import { Instagram, SignedOut, SlowDown } from './instagram.js';
 import { joinNotes } from './messages.js';
 import { run } from './run.js';
-import { INBOX, screen, ScreenBridge, takeShared } from './share.js';
+import { INBOX, screen, readShared, ScreenBridge } from './share.js';
 
 const LABEL = 'dev.reelay.agent';
 const PLIST = path.join(os.homedir(), 'Library', 'LaunchAgents', `${LABEL}.plist`);
@@ -31,38 +32,72 @@ const notify = (text) => (process.platform === 'darwin' ? screen.notify(text).ca
 
 /** Add new messages to the saved queue so nothing is lost or done twice after a restart. */
 export function enqueue(state, messages) {
-  for (const message of joinNotes(messages)) {
-    if (state.seen.includes(message.id)) continue;
-    state.jobs.push({ ...message, attempts: 0 });
-  }
+  const fresh = [];
   for (const message of messages) {
-    if (!state.seen.includes(message.id)) state.seen.push(message.id);
     state.since = Math.max(state.since, message.at);
+    if (state.seen.includes(message.id)) continue;
+    state.seen.push(message.id);
+    fresh.push(message);
   }
+  for (const message of joinNotes(fresh)) state.jobs.push({ ...message, attempts: 0 });
 }
 
+/** Do everything in the queue. Whatever needs Claude stays in it while the plan's limit is used up. */
 export async function drain(state, bridge, save) {
-  while (state.jobs.length) {
-    const job = state.jobs[0];
+  const tellLimit = async (job) => {
+    const { until } = state.limit;
+    // Say it once, and again only if the reset turns out to be at another time.
+    if (job.told && (!until || Math.abs(until - job.told) < 600_000)) return;
+    job.told = until || 1;
+    save();
+    await bridge.send(describeLimit(state.limit, job));
+  };
+  for (let index = 0; index < state.jobs.length; ) {
+    const job = state.jobs[index];
+    const finish = () => {
+      state.jobs.splice(index, 1);
+      save();
+    };
     if (job.attempts >= 1) {
       // The computer stopped halfway through this one. Don't risk repeating it.
-      state.jobs.shift();
-      save();
+      finish();
       await bridge.send(job.reel ? 'I got interrupted during that reel. Send it again if you still want it.' : 'I got interrupted. Please send that again.');
+      continue;
+    }
+    if (bridge.mustWait(job)) {
+      index += 1;
+      await tellLimit(job);
       continue;
     }
     job.attempts += 1;
     save();
     try {
       await bridge.handle(job);
+      if (state.limit?.retryAt <= Date.now()) state.limit = null;
     } catch (error) {
       if (error instanceof SignedOut || error instanceof SlowDown) throw error;
       log('failed', error.stack || error.message);
+      if (error instanceof UsageLimit) {
+        const tries = (state.limit?.tries || 0) + 1;
+        // A minute after the reset. If Claude didn't say when that is: half an hour, then longer each time, up to 6 hours.
+        const retryAt = error.until > Date.now() ? error.until + 60_000 : Date.now() + Math.min(30 * 2 ** (tries - 1), 360) * 60_000;
+        state.limit = { until: error.until > Date.now() ? error.until : null, retryAt, model: error.model, tries };
+        Object.assign(job, { attempts: 0, again: true });
+        save();
+        index += 1; // whatever happens, it isn't tried again on this round
+        await tellLimit(job);
+        continue;
+      }
       await bridge.send(`That didn’t work: ${error.message}`.slice(0, 600));
     }
-    state.jobs.shift();
-    save();
+    finish();
   }
+}
+
+function describeLimit({ until, model }, job) {
+  const day = until && new Date(until).toDateString() !== new Date().toDateString() ? { weekday: 'long' } : {};
+  const time = until && new Date(until).toLocaleString('en-US', { ...day, hour: 'numeric', minute: '2-digit' });
+  return `Your Claude limit${model ? ` for ${model}` : ''} is used up${until ? ` until ${time}` : ''}. I’ve kept this ${job.reel ? 'reel' : 'message'} and will do it ${until ? 'then' : 'as soon as Claude works again'}. No need to send it again.`;
 }
 
 export async function serve() {
@@ -94,14 +129,17 @@ async function serveShare() {
 
 /** One look in the inbox. Also finishes anything left from before a restart. */
 export async function handleShared(options = {}) {
-  const messages = takeShared();
-  const state = loadState(); // read each time, because "reelay undo" changes it too
-  if (!messages.length && !state.jobs.length) return 0;
+  const shared = readShared();
+  const state = loadState();
+  if (!shared.length && !state.jobs.length) return 0;
   const save = () => saveState(state);
-  enqueue(state, messages);
-  save();
+  if (shared.length) {
+    enqueue(state, shared.map(({ message }) => message));
+    save();
+    for (const { file } of shared) fs.rmSync(file, { force: true });
+  }
   await drain(state, new ScreenBridge({ state, ...options }), save);
-  return messages.length;
+  return shared.length;
 }
 
 async function serveInstagram(config) {
@@ -121,6 +159,7 @@ async function serveInstagram(config) {
       state,
       send: (text) => instagram.send(text),
       refresh: (url) => instagram.reel(url),
+      now: () => instagram.now(),
     });
     const save = () => saveState(state);
     log('listening for', config.owner || config.ownerId);

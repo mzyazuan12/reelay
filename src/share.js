@@ -9,8 +9,12 @@ import { run } from './run.js';
 
 export const INBOX = process.env.REELAY_INBOX || path.join(os.homedir(), 'Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents');
 
-/** Links shared since last time, oldest first. Each file is removed once read. */
-export function takeShared(folder = INBOX) {
+// Exactly what the button writes: "reelay-" and the time down to the millisecond. Some iPhones add AM or PM to the
+// hour, and iCloud adds a number to a second copy. Anything else in the folder belongs to someone else.
+const SHARED_FILE = /^reelay-(?:\d{17}|\d{9,10}\s?[ap]\.?m\.?\s?\d{7})(?: \d+)?(?:\.txt)?$/i;
+
+/** Links shared since last time, oldest first. The caller removes each `file` once its link is safely saved. */
+export function readShared(folder = INBOX) {
   let names;
   try {
     names = fs.readdirSync(folder);
@@ -19,14 +23,14 @@ export function takeShared(folder = INBOX) {
     throw new Error('macOS is not letting Reelay open iCloud Drive. Allow it in System Settings > Privacy & Security > Files & Folders.');
   }
   const shared = [];
-  for (const name of names.filter((entry) => /^reelay-\d+/.test(entry)).sort()) {
+  for (const name of names.filter((entry) => SHARED_FILE.test(entry)).sort()) {
     const file = path.join(folder, name);
-    if (!fs.lstatSync(file).isFile()) continue;
-    const text = fs.readFileSync(file, 'utf8').slice(0, 4000);
-    fs.unlinkSync(file);
-    shared.push({ id: name.replace(/\W/g, ''), at: Number(name.match(/\d+/)[0].slice(0, 15)), text: '', url: findVideoLink(text) });
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.size > 100_000) continue;
+    const url = findVideoLink(fs.readFileSync(file, 'utf8').slice(0, 4000));
+    shared.push({ file, message: { id: name.replace(/\W/g, ''), at: Number(name.replace(/\D/g, '').slice(0, 15)), text: '', reel: url ? { url } : null } });
   }
-  return shared.map(({ url, ...item }) => ({ ...item, reel: url ? { url } : null }));
+  return shared;
 }
 
 const script = async (lines, args) => {
@@ -68,9 +72,8 @@ export class ScreenBridge extends Bridge {
     super({
       ...options,
       send: async (text) => {
-        this.last = text;
         log('said', JSON.stringify(text));
-        if (!this.state.pending) await ui.notify(text);
+        if (text !== this.state.pending?.text) await ui.notify(text); // questions get a window instead
       },
     });
     this.ui = ui;
@@ -78,8 +81,8 @@ export class ScreenBridge extends Bridge {
 
   async handle(message) {
     if (!message.reel && !message.text) return this.send('That share didn’t have a reel or video link in it.');
+    Object.assign(this.state, { pending: null, waiting: [] }); // a window from before a restart is gone
     await super.handle(message);
-    if (this.checkOnly) this.state.pending = null;
     while (this.state.pending) {
       this.save();
       await super.handle({ id: 'answer', text: await this.answer() });
@@ -89,10 +92,10 @@ export class ScreenBridge extends Bridge {
   async answer() {
     const { pending } = this.state;
     if (pending.type === 'choose') {
-      const numbers = await this.ui.pick(this.last, pending.options.map((skill, index) => `${index + 1}. ${skill.name}`));
+      const numbers = await this.ui.pick(pending.text, pending.options.map((skill, index) => `${index + 1}. ${skill.name}`));
       return numbers.length ? numbers.join(' ') : 'no';
     }
-    const buttons = ['Don’t install', ...(this.unsure ? ['Try harder'] : []), 'Install'];
-    return { Install: 'yes', 'Try harder': 'try harder' }[await this.ui.ask(this.last, buttons)] || 'no';
+    const buttons = ['Don’t install', ...(pending.unsure ? ['Try harder'] : []), 'Install'];
+    return { Install: 'yes', 'Try harder': 'try harder' }[await this.ui.ask(pending.text, buttons)] || 'no';
   }
 }

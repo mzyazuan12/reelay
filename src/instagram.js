@@ -66,6 +66,7 @@ export class Instagram {
     this.chats = new Map(); // thread_fbid -> { chat, request }
     this.viewer = null;
     this.limited = false;
+    this.ahead = 0; // how far Instagram's clock is ahead of this computer's
     page.on('response', (response) => this.notice(response).catch(() => {}));
   }
 
@@ -154,17 +155,23 @@ export class Instagram {
   async refresh() {
     const { request } = this.chats.get(this.threadId);
     const keep = Object.fromEntries(Object.entries(request.headers).filter(([name]) => /^(x-|content-type$)/.test(name)));
-    const { status, body } = await this.page.evaluate(
+    const { status, body, date } = await this.page.evaluate(
       async ({ path, headers, body }) => {
         const response = await fetch(path, { method: 'POST', credentials: 'include', headers, body });
-        return { status: response.status, body: await response.text() };
+        return { status: response.status, date: response.headers.get('date'), body: await response.text() };
       },
       { path: request.path, headers: keep, body: request.body },
     );
     if (status === 429) throw new SlowDown();
+    if (Date.parse(date)) this.ahead = Date.parse(date) - Date.now();
     const chat = search(parseLines(body), isChat).find((entry) => entry.thread_fbid === this.threadId);
     if (chat) this.chats.set(this.threadId, { chat, request });
     return Boolean(chat);
+  }
+
+  /** The time by the clock that stamps messages, so "before my question" can be told from "after" it. */
+  now() {
+    return Date.now() + this.ahead;
   }
 
   /** Messages from the owner newer than `since`, oldest first. */

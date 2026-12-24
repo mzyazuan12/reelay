@@ -9,6 +9,8 @@ export const SKILLS_DIR = process.env.REELAY_SKILLS_DIR || path.join(CLAUDE_DIR,
 export const paths = {
   config: path.join(HOME, 'config.json'),
   state: path.join(HOME, 'state.json'),
+  history: path.join(HOME, 'history.json'),
+  lock: path.join(HOME, 'history.lock'),
   chrome: path.join(HOME, 'chrome'),
   jobs: path.join(HOME, 'jobs'),
   staged: path.join(HOME, 'staged'),
@@ -35,6 +37,9 @@ export function ensureHome() {
   fs.mkdirSync(HOME, { recursive: true, mode: 0o700 });
   fs.chmodSync(HOME, 0o700);
   for (const key of ['jobs', 'staged', 'backups', 'workspace']) fs.mkdirSync(paths[key], { recursive: true });
+  // Version 0.1 kept installs and usage in state.json.
+  const { installs, usage } = readJson(paths.state, {});
+  if (!fs.existsSync(paths.history) && (installs || usage)) writeJson(paths.history, { installs: installs || [], usage: usage || null });
 }
 
 function readJson(file, fallback) {
@@ -55,8 +60,39 @@ function writeJson(file, value) {
 export const loadConfig = () => ({ ...DEFAULTS, ...readJson(paths.config, {}) });
 export const saveConfig = (config) => writeJson(paths.config, config);
 
-export const loadState = () => ({ since: 0, seen: [], jobs: [], pending: null, installs: [], chatSession: null, lastReel: null, usage: null, ...readJson(paths.state, {}) });
-export const saveState = (state) => writeJson(paths.state, { ...state, seen: state.seen.slice(-200), installs: state.installs.slice(-50) });
+/** The queue and the conversation. Only the background service writes this. */
+export function loadState() {
+  const state = { since: 0, seen: [], jobs: [], pending: null, waiting: [], limit: null, chatSession: null, lastReel: null, ...readJson(paths.state, {}) };
+  if (!state.pending?.askedAt) state.pending = null; // never reached the person, or is from version 0.1
+  return state;
+}
+export const saveState = ({ installs, usage, ...state }) => writeJson(paths.state, { ...state, seen: state.seen.slice(-200) });
+
+/** What was installed and used. The service and terminal commands both change this, so nobody keeps a copy in memory. */
+export const loadHistory = () => ({ installs: [], usage: null, ...readJson(paths.history, {}) });
+
+export function changeHistory(change) {
+  for (let tries = 0; ; tries++) {
+    try {
+      fs.mkdirSync(paths.lock);
+      break;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      const age = Date.now() - (fs.statSync(paths.lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
+      if (age > 60_000) fs.rmSync(paths.lock, { recursive: true, force: true }); // left behind by a crash
+      else if (tries > 200) throw new Error('Reelay is busy with another install. Try again in a moment.');
+      else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
+  try {
+    const history = loadHistory();
+    const result = change(history);
+    writeJson(paths.history, { ...history, installs: history.installs.slice(-50) });
+    return result;
+  } finally {
+    fs.rmSync(paths.lock, { recursive: true, force: true });
+  }
+}
 
 export function log(...parts) {
   console.log(`${new Date().toISOString()} ${parts.join(' ')}`);

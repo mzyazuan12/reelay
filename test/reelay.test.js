@@ -10,12 +10,14 @@ process.env.REELAY_SKILLS_DIR = path.join(root, 'skills');
 process.env.REELAY_INBOX = path.join(root, 'inbox');
 process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
 
-const { ensureHome, loadState, saveConfig, saveState } = await import('../src/config.js');
+const { ensureHome, loadHistory, loadState, paths, saveConfig, saveState } = await import('../src/config.js');
 const { joinNotes, mediaFrom, readCommand, readNode, splitText } = await import('../src/messages.js');
 const skills = await import('../src/skills.js');
 const { Bridge } = await import('../src/bridge.js');
-const { ScreenBridge, takeShared } = await import('../src/share.js');
+const { readShared, ScreenBridge } = await import('../src/share.js');
 const { drain, enqueue, handleShared } = await import('../src/service.js');
+const { readLimit, UsageLimit } = await import('../src/claude.js');
+const { transcribe } = await import('../src/media.js');
 ensureHome();
 
 const installed = (name) => path.join(process.env.REELAY_SKILLS_DIR, name, 'SKILL.md');
@@ -44,11 +46,12 @@ function makeBridge(files, found = {}, verdict = { safe: true, concerns: [], doe
   return { bridge, sent, chats };
 }
 const reel = { id: 'm1', reel: { url: 'https://www.instagram.com/reel/ABCDEFG/' }, text: '' };
-const text = (value) => ({ id: 'm2', text: value });
+const text = (value, at) => ({ id: 'm2', text: value, at });
 
 beforeEach(() => {
   fs.rmSync(process.env.REELAY_SKILLS_DIR, { recursive: true, force: true });
-  saveState({ since: 0, seen: [], jobs: [], pending: null, installs: [], chatSession: null });
+  fs.rmSync(paths.state, { force: true });
+  fs.rmSync(paths.history, { force: true });
   saveConfig({ install: 'auto' });
 });
 
@@ -223,15 +226,20 @@ const parts = (files, found) => {
 
 test('a shared reel is picked up once, and other files are left alone', async () => {
   const inbox = process.env.REELAY_INBOX;
-  assert.deepEqual(takeShared(), []);
-  write(inbox, { 'reelay-20261223201500123.txt': 'Look https://www.instagram.com/reel/ABCDEFG/?igsh=1', 'reelay-20261223201500999.txt': 'no link', 'mine.txt': 'https://www.instagram.com/reel/ZZZZZZZ/' });
+  // The start of the name matches, but the button didn't write these.
+  const others = { 'reelay-2026-budget.pdf': 'mine', 'reelay-20261223 notes.txt': 'mine', 'reelay-20261223201500123-notes.txt': 'mine' };
+  assert.deepEqual(readShared(), []);
+  write(inbox, { 'reelay-20261223201500123.txt': 'Look https://www.instagram.com/reel/ABCDEFG/?igsh=1', 'reelay-20261223201500999.txt': 'no link', 'mine.txt': 'https://www.instagram.com/reel/ZZZZZZZ/', ...others });
   const said = [];
   const ui = { notify: async (value) => said.push(value) };
   assert.equal(await handleShared({ ui, ...parts({ 'SKILL.md': SKILL('thing') }) }), 2);
   assert.ok(fs.existsSync(installed('thing')));
   assert.match(said[1], /Installed.*reelay undo/s);
   assert.match(said[2], /didn’t have a reel/);
-  assert.deepEqual(fs.readdirSync(inbox), ['mine.txt']);
+  assert.deepEqual(fs.readdirSync(inbox).sort(), ['mine.txt', ...Object.keys(others)].sort());
+  write(inbox, { 'reelay-202612238 PM1500123.txt': 'x', 'reelay-20261223201500124 2.txt': 'x' });
+  assert.equal(readShared().length, 2, 'variants of the name that iPhones and iCloud make');
+  for (const { file } of readShared()) fs.rmSync(file);
   assert.equal(await handleShared({ ui }), 0);
 });
 
@@ -271,7 +279,7 @@ test('the queue runs each message once, survives errors and does not repeat afte
   assert.equal(state.since, 6);
   const handled = [];
   const sent = [];
-  const bridge = { handle: async (job) => { handled.push(job.id); if (job.id === 'a') throw new Error('boom'); }, send: async (value) => sent.push(value) };
+  const bridge = { mustWait: () => false, handle: async (job) => { handled.push(job.id); if (job.id === 'a') throw new Error('boom'); }, send: async (value) => sent.push(value) };
   await drain(state, bridge, () => {});
   assert.deepEqual(handled, ['a', 'b']);
   assert.match(sent[0], /boom/);
@@ -279,4 +287,266 @@ test('the queue runs each message once, survives errors and does not repeat afte
   await drain(state, bridge, () => {});
   assert.deepEqual(handled, ['a', 'b']);
   assert.match(sent[1], /interrupted/);
+});
+
+const both = { 'skills/frontend-design/SKILL.md': SKILL('frontend-design'), 'skills/brand-guidelines/SKILL.md': SKILL('brand-guidelines') };
+const link = (folder) => `https://github.com/o/r/tree/main/skills/${folder}`;
+
+test('never installs a different skill from the one the reel names', async () => {
+  // The link goes to one skill and the name to another: the name wins, and only after a yes.
+  let { bridge, sent } = makeBridge(both, { repo: link('frontend-design'), skills: ['brand-guidelines'] });
+  await bridge.handle(reel);
+  assert.deepEqual(loadHistory().installs, []);
+  assert.match(sent.at(-1), /names \/brand-guidelines, but the link I found goes to \/frontend-design.*Install \/brand-guidelines\?/s);
+  await bridge.handle(text('yes'));
+  assert.ok(fs.existsSync(installed('brand-guidelines')) && !fs.existsSync(installed('frontend-design')));
+
+  // The only skill there has another name.
+  ({ bridge, sent } = makeBridge({ 'SKILL.md': SKILL('something-else') }, { skills: ['wanted'] }));
+  await bridge.handle(reel);
+  assert.ok(!fs.existsSync(installed('something-else')));
+  assert.match(sent.at(-1), /calls it \/wanted, but the only skill there is \/something-else/);
+
+  // The folder in the link doesn't exist.
+  ({ bridge, sent } = makeBridge({ 'SKILL.md': SKILL('something-else') }, { repo: link('gone') }));
+  await bridge.handle(reel);
+  assert.ok(!fs.existsSync(installed('something-else')));
+  assert.match(sent.at(-1), /folder that isn’t there/);
+
+  // One of two is missing.
+  ({ bridge, sent } = makeBridge(both, { skills: ['frontend-design', 'ghost'] }));
+  await bridge.handle(reel);
+  assert.match(sent.at(-1), /also names \/ghost.*Install \/frontend-design\?/s);
+
+  // Everything agrees: no question. A link to a file in the skill's folder is fine too.
+  for (const repo of [link('frontend-design'), `${link('frontend-design')}/SKILL.md`, 'https://github.com/o/r']) {
+    fs.rmSync(process.env.REELAY_SKILLS_DIR, { recursive: true, force: true });
+    ({ bridge, sent } = makeBridge(both, { repo, skills: ['frontend-design'] }));
+    await bridge.handle(reel);
+    assert.deepEqual(fs.readdirSync(process.env.REELAY_SKILLS_DIR), ['frontend-design'], repo);
+  }
+});
+
+test('a skill whose folder has the wanted name does not come along with the real one', () => {
+  const base = path.join(root, 'names');
+  write(base, { 'a/SKILL.md': SKILL('wanted'), 'wanted/SKILL.md': SKILL('other') });
+  assert.deepEqual(skills.findSkills(base, '', ['wanted']).skills.map((skill) => skill.name), ['wanted']);
+});
+
+const risky = { 'SKILL.md': SKILL('thing'), 'go.sh': 'x' };
+
+test('an answer sent before the question does not count', async () => {
+  const { bridge, sent } = makeBridge(risky);
+  bridge.now = () => 5000;
+  const { state } = bridge;
+  enqueue(state, [{ ...reel, at: 1000 }, text('yes', 2000)]);
+  await drain(state, bridge, () => {});
+  assert.ok(!fs.existsSync(installed('thing')));
+  assert.match(sent.at(-1), /hadn’t asked this yet.*Install \/thing\?/s);
+  await bridge.handle(text('all', 5000));
+  assert.ok(!fs.existsSync(installed('thing')));
+  await bridge.handle(text('yes', 5001));
+  assert.ok(fs.existsSync(installed('thing')));
+
+  const several = makeBridge({ 'a/SKILL.md': SKILL('aa'), 'b/SKILL.md': SKILL('bb') });
+  several.bridge.now = () => 5000;
+  await several.bridge.handle(reel);
+  await several.bridge.handle(text('all', 4000));
+  assert.ok(!fs.existsSync(installed('aa')));
+});
+
+test('a question that never arrived cannot be answered', async () => {
+  const { bridge } = makeBridge(risky);
+  const { send } = bridge;
+  bridge.send = async (value) => {
+    if (/Install \/thing\?/.test(value)) throw new Error('not sent');
+    return send(value);
+  };
+  await assert.rejects(bridge.handle(reel), /not sent/);
+  await bridge.handle(text('yes'));
+  assert.ok(!fs.existsSync(installed('thing')));
+});
+
+/** Each reel leads to a repo with one risky skill, named after the reel. */
+function manyReels() {
+  const made = makeBridge({});
+  const { bridge } = made;
+  let current;
+  bridge.watch = async (item) => ((current = item.name), { url: '', caption: '', author: '', sheets: [], transcript: '' });
+  bridge.clone = async (_, folder) => write(folder, { 'SKILL.md': SKILL(current), 'go.sh': 'x' });
+  return { ...made, send: (name) => bridge.handle({ id: name, text: '', reel: { name } }) };
+}
+
+test('several reels keep their questions, asked one at a time', async () => {
+  const { bridge, sent, send } = manyReels();
+  await send('one');
+  await send('two');
+  await send('three');
+  assert.match(sent.at(-1), /ask it next\. First: Install \/one\?/);
+  bridge.state = JSON.parse(JSON.stringify(bridge.state)); // survives a restart
+  await bridge.handle(text('yes'));
+  assert.ok(fs.existsSync(installed('one')) && !fs.existsSync(installed('two')) && !fs.existsSync(installed('three')));
+  assert.match(sent.at(-1), /Install \/two\?/);
+  await bridge.handle(text('no'));
+  assert.match(sent.at(-1), /Install \/three\?/);
+  await bridge.handle(text('yes'));
+  assert.ok(!fs.existsSync(installed('two')) && fs.existsSync(installed('three')));
+  assert.equal(bridge.state.pending, null);
+});
+
+test('try harder looks again at the reel being asked about, not the newest one', async () => {
+  const { bridge, sent, send } = manyReels();
+  const { identify } = bridge.claude;
+  bridge.claude.identify = async () => ({ ...(await identify()), confidence: 'low' });
+  await send('one');
+  await send('two');
+  await bridge.handle(text('try harder'));
+  assert.match(sent.at(-1), /Install \/one\?/);
+  await bridge.handle(text('no'));
+  assert.match(sent.at(-1), /Install \/two\?/);
+});
+
+test('asks again if the skill appeared after the question', async () => {
+  const { bridge, sent } = makeBridge(risky);
+  await bridge.handle(reel);
+  write(path.dirname(installed('thing')), { 'SKILL.md': 'mine' });
+  await bridge.handle(text('yes'));
+  assert.equal(fs.readFileSync(installed('thing'), 'utf8'), 'mine');
+  assert.match(sent.at(-1), /would replace it/);
+  await bridge.handle(text('yes'));
+  assert.notEqual(fs.readFileSync(installed('thing'), 'utf8'), 'mine');
+});
+
+test('a reel waits for the Claude limit to reset, then runs once', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const { bridge, sent } = makeBridge({ 'SKILL.md': SKILL('thing') });
+  const { state } = bridge;
+  const { identify } = bridge.claude;
+  const until = 1_000_000 + 3 * 3600_000;
+  let calls = 0;
+  bridge.claude.identify = async () => {
+    calls += 1;
+    if (Date.now() < until) throw new UsageLimit('You’ve hit your 5-hour limit', { until });
+    return identify();
+  };
+  let saved;
+  const save = () => (saveState(state), (saved = loadState()));
+  enqueue(state, [{ ...reel, at: 1 }]);
+  await drain(state, bridge, save);
+  assert.equal(saved.jobs.length, 1);
+  assert.match(sent.at(-1), /used up until .*kept this reel/);
+  const told = sent.length;
+  await drain(state, bridge, save);
+  assert.deepEqual([calls, sent.length], [1, told], 'no more tries and no more messages before the reset');
+
+  // What doesn't need Claude still works, and other reels wait too.
+  enqueue(state, [text('skills', 2), { ...reel, id: 'm3', at: 3 }]);
+  await drain(state, bridge, save);
+  assert.ok(sent.includes('Nothing installed yet. Send me a reel!'));
+  assert.deepEqual([calls, state.jobs.length], [1, 2]);
+
+  t.mock.timers.setTime(until + 61_000);
+  state.jobs.pop();
+  await drain(state, bridge, save);
+  assert.ok(fs.existsSync(installed('thing')));
+  assert.deepEqual([calls, state.jobs.length, state.limit, loadHistory().usage.reels], [2, 0, null, 1]);
+});
+
+test('without a reset time it tries again later and later, and says so once', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const { bridge, sent } = makeBridge({});
+  let calls = 0;
+  bridge.claude.identify = async () => {
+    calls += 1;
+    throw new UsageLimit('You’re out of usage credits');
+  };
+  enqueue(bridge.state, [{ ...reel, at: 1 }]);
+  for (let minutes = 0; minutes < 24 * 60; minutes += 5) {
+    await drain(bridge.state, bridge, () => {});
+    t.mock.timers.tick(5 * 60_000);
+  }
+  assert.ok(calls >= 5 && calls <= 8, String(calls));
+  assert.equal(sent.filter((value) => /used up/.test(value)).length, 1);
+});
+
+test('the limit hitting during a safety check keeps the choice open', async () => {
+  const { bridge } = makeBridge({ 'a/SKILL.md': SKILL('aa'), 'b/SKILL.md': SKILL('bb') });
+  const { review } = bridge.claude;
+  await bridge.handle(reel);
+  bridge.claude.review = async () => {
+    throw new UsageLimit('limit');
+  };
+  enqueue(bridge.state, [text('2', Date.now() + 1000)]);
+  await drain(bridge.state, bridge, () => {});
+  assert.equal(bridge.state.jobs.length, 1);
+  bridge.claude.review = review;
+  bridge.state.limit = null;
+  await drain(bridge.state, bridge, () => {});
+  assert.ok(fs.existsSync(installed('bb')) && !fs.existsSync(installed('aa')));
+});
+
+test('tells a used-up limit from other errors', () => {
+  const output = (info) => `${JSON.stringify({ type: 'rate_limit_event', rate_limit_info: info })}\n{"type":"result"}\n`;
+  const stopped = (result) => ({ is_error: true, result });
+  const limit = readLimit(output({ status: 'rejected', resetsAt: 1_800_000_000, rateLimitType: 'five_hour' }), stopped("You've hit your 5-hour limit"));
+  assert.deepEqual([limit.until, limit.model], [1_800_000_000_000, null]);
+  assert.equal(readLimit(output({ status: 'rejected', rateLimitType: 'seven_day_sonnet' }), stopped('x'), 'sonnet').model, 'sonnet');
+  assert.equal(readLimit('', stopped("You've hit your 5-hour limit · resets 12am")).until, null);
+  assert.equal(readLimit(output({ status: 'allowed' }), stopped('Server error')), null);
+  assert.equal(readLimit(output({ status: 'rejected' }), { is_error: false, result: 'fine' }), null);
+});
+
+test('undo in the terminal and the running service agree', async () => {
+  const service = makeBridge({ 'SKILL.md': SKILL('thing') });
+  await service.bridge.handle(reel);
+  service.bridge.save();
+  await new Bridge({ state: loadState(), send: async () => {} }).undo();
+  service.bridge.save(); // the service saves its own state all the time
+  assert.deepEqual(loadHistory().installs, []);
+  await service.bridge.handle(text('skills'));
+  assert.match(service.sent.at(-1), /Nothing installed/);
+  await service.bridge.handle(text('undo'));
+  assert.match(service.sent.at(-1), /nothing to undo/);
+});
+
+test('installs from version 0.1 can still be undone', () => {
+  fs.writeFileSync(paths.state, JSON.stringify({ since: 5, seen: [], jobs: [], installs: [{ name: 'old', batch: 1 }], usage: { reels: 2 }, pending: { type: 'install', skills: [] } }));
+  ensureHome();
+  assert.deepEqual([loadHistory().installs[0].name, loadHistory().usage.reels], ['old', 2]);
+  const state = loadState();
+  assert.equal(state.pending, null);
+  saveState(state);
+  ensureHome();
+  assert.equal(loadHistory().installs.length, 1);
+});
+
+test('the same message twice in one batch runs once', () => {
+  const state = loadState();
+  enqueue(state, [{ id: 'a', at: 1, text: '', reel: {} }, { id: 'a', at: 1, text: '', reel: {} }, { id: 'b', at: 2, text: 'only the second one' }]);
+  assert.deepEqual(state.jobs.map(({ id, text: note }) => [id, note]), [['a', 'only the second one']]);
+});
+
+test('speech to text falls back to the processor', async (t) => {
+  const tools = path.join(root, 'tools');
+  const before = process.env.PATH;
+  t.after(() => (process.env.PATH = before));
+  write(tools, { ffmpeg: '#!/bin/sh\nexit 0\n', 'whisper-cli': '#!/bin/sh\ncase "$*" in *--no-gpu*) echo hello;; *) kill -ABRT $$;; esac\n' });
+  for (const name of ['ffmpeg', 'whisper-cli']) fs.chmodSync(path.join(tools, name), 0o755);
+  process.env.PATH = `${tools}:${before}`;
+  write(path.dirname(paths.model), { [path.basename(paths.model)]: 'x' });
+  assert.equal(await transcribe('video.mp4', root), 'hello');
+  write(tools, { 'whisper-cli': '#!/bin/sh\nexit 1\n' });
+  assert.equal(await transcribe('video.mp4', root), '', 'a reel is still read without its sound');
+});
+
+test('check-only on several skills checks the picked ones', async () => {
+  const { bridge, sent } = makeBridge({ 'a/SKILL.md': SKILL('aa'), 'b/SKILL.md': SKILL('bb') });
+  bridge.checkOnly = true;
+  await bridge.handle(reel);
+  assert.equal(bridge.unchecked, true);
+  await bridge.handle(text('all'));
+  assert.equal(bridge.unchecked, false);
+  assert.match(sent.at(-1), /would install \/aa, \/bb by itself/);
+  assert.equal(bridge.state.pending, null);
+  assert.ok(!fs.existsSync(installed('aa')));
 });

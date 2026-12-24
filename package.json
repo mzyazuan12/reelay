@@ -1,6 +1,6 @@
 {
   "name": "reelay",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Share a reel to Claude. It watches the reel and installs the skill on your Mac.",
   "type": "module",
   "bin": { "reelay": "bin/reelay.js" },

@@ -60,10 +60,8 @@ export async function cloneRepo(source, folder) {
   if (result.code !== 0) throw new Error(`GitHub wouldn't let me download ${source.owner}/${source.repo}.`);
 }
 
-/** Every folder with a SKILL.md, narrowed by the link's folder and the names from the reel. */
-export function findSkills(root, folder = '', wanted = []) {
-  const base = path.join(root, folder);
-  if (!fs.existsSync(base)) return findSkills(root, '', wanted);
+/** Every folder with a SKILL.md. */
+function listSkills(root, base) {
   const found = walk(base)
     .files.filter((file) => path.basename(file.path) === 'SKILL.md' && !file.link)
     .map((file) => {
@@ -75,10 +73,39 @@ export function findSkills(root, folder = '', wanted = []) {
   // Repos often ship the same skill several times, once per AI tool. Keep the shallowest copy.
   const unique = new Map();
   for (const skill of found.sort((a, b) => a.directory.split('/').length - b.directory.split('/').length)) if (!unique.has(skill.name)) unique.set(skill.name, skill);
-  const all = [...unique.values()].sort((a, b) => a.name.localeCompare(b.name));
-  const names = new Set(wanted.map(safeName).filter(Boolean));
-  const matching = all.filter((skill) => names.has(skill.name) || names.has(skill.folderName));
-  return matching.length ? { skills: matching, exact: true } : { skills: all, exact: all.length === 1 };
+  return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The skills the reel means, from the link's folder and the names in the reel.
+ * `exact` is false when the person has to choose. `doubt` says what doesn't add up, and means "ask first".
+ */
+export function findSkills(root, folder = '', wanted = []) {
+  let base = path.join(root, folder);
+  const missing = !fs.existsSync(base);
+  if (missing) base = root;
+  else if (!fs.statSync(base).isDirectory()) base = path.dirname(base);
+  const names = [...new Set(wanted.map(safeName).filter(Boolean))];
+  const slashed = (values) => values.map((value) => `/${value}`).join(', ');
+  const match = (skills) => {
+    const pairs = names.map((name) => [name, skills.find((skill) => skill.name === name) || skills.find((skill) => skill.folderName === name)]);
+    return { skills: [...new Set(pairs.map(([, skill]) => skill).filter(Boolean))], absent: pairs.filter(([, skill]) => !skill).map(([name]) => name) };
+  };
+
+  const here = listSkills(root, base);
+  let named = match(here);
+  let doubt = '';
+  if (names.length && !named.skills.length && base !== root) {
+    named = match(listSkills(root, root));
+    if (named.skills.length) doubt = `the reel names ${slashed(named.skills.map((skill) => skill.name))}, but the link I found goes to ${here.length === 1 ? slashed([here[0].name]) : `the folder "${folder}"`}`;
+  }
+  if (named.skills.length) {
+    if (named.absent.length) doubt = [doubt, `the reel also names ${slashed(named.absent)}, which I couldn’t find there`].filter(Boolean).join(', and ');
+    return { skills: named.skills, exact: true, doubt };
+  }
+  if (names.length) doubt = `the reel calls it ${slashed(names)}, but ${here.length === 1 ? `the only skill there is ${slashed([here[0].name])}` : 'nothing there has that name'}`;
+  else if (missing) doubt = `the link points to a folder that isn’t there ("${folder}")`;
+  return { skills: here, exact: here.length === 1, doubt };
 }
 
 /** Copy a skill out of the clone so that what gets checked is exactly what gets installed. */

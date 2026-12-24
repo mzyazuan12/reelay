@@ -38,14 +38,36 @@ function claudeEnv() {
   return env;
 }
 
-function lastResult(output) {
+/** The plan's limit is used up. `until` is when it resets, or null if Claude didn't say. */
+export class UsageLimit extends Error {
+  constructor(message, { until = null, model = null } = {}) {
+    super(message);
+    this.until = until;
+    this.model = model; // set when only this model is used up
+  }
+}
+
+function last(output, type) {
   for (const line of output.trimEnd().split('\n').reverse()) {
     try {
       const entry = JSON.parse(line);
-      if (entry.type === 'result') return entry;
+      if (entry.type === type) return entry;
     } catch {}
   }
   return null;
+}
+
+/** The limit that stopped this run, or null if it stopped for another reason. */
+export function readLimit(output, answer, model) {
+  if (!answer.is_error) return null;
+  const info = last(output, 'rate_limit_event')?.rate_limit_info;
+  const message = String(answer.result || '');
+  const rejected = info?.status === 'rejected';
+  if (!rejected && !/\b(hit|reached) your\b.*\blimit\b|usage limit reached|out of (extra usage|usage credits)/i.test(message)) return null;
+  return new UsageLimit(message || 'Your Claude limit is used up.', {
+    until: rejected && info.resetsAt ? info.resetsAt * 1000 : null,
+    model: rejected && info.rateLimitType === `seven_day_${model}` ? model : null,
+  });
 }
 
 /** `images` go in with the prompt. Letting Claude open them one by one costs several extra round trips. */
@@ -59,9 +81,11 @@ async function ask(prompt, args, { cwd, model, effort, onUsage, images = [], tim
     ['-p', '--verbose', '--input-format', 'stream-json', '--output-format', 'stream-json', '--model', model, '--effort', effort, '--strict-mcp-config', '--no-chrome', ...args],
     { input: `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`, cwd, timeout, env: claudeEnv() },
   );
-  const answer = lastResult(result.stdout);
+  const answer = last(result.stdout, 'result');
   if (!answer) throw new Error((result.stderr.trim() || 'Claude stopped without answering').slice(0, 300));
   onUsage?.(answer);
+  const limit = readLimit(result.stdout, answer, model);
+  if (limit) throw limit;
   if (answer.is_error) throw new Error(answer.result || `Claude stopped early (${answer.subtype})`);
   return answer;
 }

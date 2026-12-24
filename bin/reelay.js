@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { Bridge, change, describeUsage, HELP } from '../src/bridge.js';
 import { claudeStatus } from '../src/claude.js';
-import { ensureHome, HOME, loadConfig, loadState, paths, saveConfig, saveState } from '../src/config.js';
+import { ensureHome, HOME, loadConfig, loadHistory, loadState, paths, saveConfig, saveState } from '../src/config.js';
 import { Instagram, SlowDown } from '../src/instagram.js';
 import { findVideoLink } from '../src/messages.js';
 import { has, run } from '../src/run.js';
@@ -16,10 +16,13 @@ const [command = 'help', ...args] = process.argv.slice(2);
 const say = (text = '') => console.log(text);
 const BUTTON = fileURLToPath(new URL('../shortcut/Send to Claude.shortcut', import.meta.url));
 
-async function ask(question) {
+/** `closed` is the answer when there is nobody to ask, such as in a script. */
+async function ask(question, closed) {
   const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {
-    return (await prompt.question(question)).trim();
+    const answers = [prompt.question(question)];
+    if (closed !== undefined) answers.push(new Promise((resolve) => prompt.once('close', () => resolve(closed))));
+    return (await Promise.race(answers)).trim();
   } finally {
     prompt.close();
   }
@@ -114,7 +117,7 @@ async function setupInstagram() {
       }
     }
     saveConfig({ ...loadConfig(), mode: 'instagram', account: username, ownerId: pairing.ownerId, owner: pairing.owner, threadId: pairing.threadId, threadKey: pairing.threadKey, pairedAt: pairing.at });
-    saveState({ ...loadState(), since: pairing.at, jobs: [], pending: null });
+    saveState({ ...loadState(), since: pairing.at, jobs: [], pending: null, waiting: [], limit: null });
     await instagram.openChat(pairing);
     await instagram.send(`Connected! I only listen to you.\n\n${HELP}`);
     say(`\n   Paired with @${pairing.owner || pairing.ownerId}. Claude ignores everyone else.`);
@@ -135,12 +138,12 @@ async function tryIt() {
   const target = args[0];
   const link = findVideoLink(target || '');
   if (!link && !(target && fs.existsSync(target))) throw new Error('Usage: reelay try [--check] <reel link or video file> [note]');
-  const state = loadState();
+  // Its own conversation: the service may be running, and its queue and questions are not ours to touch.
+  const state = { ...loadState(), jobs: [], pending: null, waiting: [] };
   const bridge = new Bridge({ state, checkOnly, send: async (text) => say(`\n${text}`) });
   await bridge.handle({ id: `try${Date.now()}`, text: args.slice(1).join(' '), reel: link ? { url: link } : { file: target } });
-  if (checkOnly) state.pending = null;
-  while (state.pending && process.stdin.isTTY) await bridge.handle({ id: 'reply', text: (await ask('\n> ')) || 'no' });
-  bridge.save();
+  while (state.pending) await bridge.handle({ id: 'reply', text: (await ask('\n> ', 'no')) || 'no' });
+  if (checkOnly && bridge.unchecked) throw new Error('No skill was picked, so nothing was checked. In a script, answer like this: echo all | reelay try --check <link>');
 }
 
 async function status() {
@@ -170,14 +173,10 @@ const commands = {
     saveConfig({ ...loadConfig(), install: args[0] });
     say(args[0] === 'ask' ? 'I’ll always ask before installing.' : 'Clean, text-only skills install by themselves. Anything else still asks.');
   },
-  undo: async () => {
-    const state = loadState();
-    await new Bridge({ state, send: async (text) => say(text) }).undo();
-    saveState(state);
-  },
+  undo: async () => new Bridge({ state: loadState(), send: async (text) => say(text) }).undo(),
   model: async () => say(args[0] ? change('model', args[0]) : `Using ${loadConfig().model}. Choose haiku, sonnet or opus.`),
   effort: async () => say(args[0] ? change('effort', args[0]) : `Using ${loadConfig().effort}. Choose low, medium or high.`),
-  usage: async () => say(describeUsage(loadState().usage)),
+  usage: async () => say(describeUsage(loadHistory().usage)),
   uninstall: async () => {
     if (!/^y/i.test(await ask(`This stops Reelay and deletes ${HOME}, including its Instagram sign-in and skill backups. Installed skills stay. Continue? [y/N] `))) return;
     await removeService();
