@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Reelay thumbnail</title><style>body{margin:0;background:#D97757}canvas{display:block;width:1920px;height:1080px}</style><canvas id="c" width="3840" height="2160"></canvas>
+<script type="module">
+// The YouTube thumbnail, 3840 x 2160, drawn with the same Instagram screens as the film.
+import { photos, F, IG, IMG, disc, chatUI, reelVideo, cardUI, wrap } from './ig.js';
+import { fonts } from './kit/type.js';
+await fonts([['Geist', './kit/fonts/geist.woff2', { weight: '100 900' }]]); await photos();
+const x = document.getElementById('c').getContext('2d'); x.scale(2, 2);
+const rr = (a, b, w, h, r, f) => { x.beginPath(); x.roundRect(a, b, w, h, r); x.fillStyle = f; x.fill(); };
+x.fillStyle = '#D97757'; x.fillRect(0, 0, 1920, 1080);
+['I gave', 'Claude', 'Instagram'].forEach((s, i) => F(x, s, 96, 410 + i * 202, { size: 214, weight: 800, family: 'Geist', color: i === 1 ? '#17120F' : '#fff', track: -.055 }));
+// the phone, close enough to read, cut by the top and bottom edges
+x.save(); x.translate(1536, 540); x.rotate(-.075); x.scale(1.93, 1.93); x.translate(-196.5, -322);
+x.save(); x.shadowColor = 'rgba(60,18,4,.55)'; x.shadowBlur = 130; x.shadowOffsetX = -20; x.shadowOffsetY = 40; rr(-14, -14, 421, 880, 69, '#000'); x.restore(); rr(-14, -14, 421, 880, 69, '#4a4e53'); rr(-10.5, -10.5, 414, 873, 65.5, '#000');
+x.save(); chatUI({})(x); x.restore();
+rr(134, 11, 125, 37, 18.5, '#000'); F(x, '9:41', 62, 35, { size: 17, weight: 600, align: 'center' });
+x.save(); x.translate(221, 122); x.beginPath(); x.roundRect(0, 0, 160, 313, 18); x.clip(); reelVideo(x, 160, 313, .46); cardUI(x); x.restore();
+let y = 447; for (const [t, face] of [['On it 👀', 0], ['Installed ✅ /frontend-design', 1]]) { const l = wrap(t, 300); x.font = '400 15px -apple-system'; const w = F(x, t, 0, -900, {}) + 25; rr(48, y, w, 36, 18, IG.in); F(x, l[0], 60, y + 23.5, {}); if (face) disc(x, IMG.claude, 26, y + 22, 14); y += 40; }
+x.restore(); document.title = 'ready';
+</script></html>
