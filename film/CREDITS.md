@@ -1,4 +1,4 @@
-# Sound credits
+# Credits
 
 The music is "MTA" by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). It was sped up 2.6% and edited to fit the film.
 
@@ -40,4 +40,6 @@ The effects are recordings from Freesound, trimmed and mixed. Those marked Attri
 - `switch_1_440499.ogg`: [Light Switch Turn Off Sound](https://freesound.org/people/ChrisTutorials/sounds/440499/) by ChrisTutorials, [Creative Commons 0](http://creativecommons.org/publicdomain/zero/1.0/)
 - `latch_snap_1_876257.ogg`: [Attaching Joy-cons to a Nintendo Switch 2](https://freesound.org/people/cb9382/sounds/876257/) by cb9382, [Creative Commons 0](http://creativecommons.org/publicdomain/zero/1.0/)
 
-The voices are [Fish Audio S3 Pro](https://fish.audio): the narrator is the library voice [Anime Storyteller Voice](https://fish.audio/m/5901d4832c294cdf9ea3d0d57aca9df2). The fonts are [Geist and Geist Mono](kit/fonts/LICENSE.txt). The 3D library is [three.js](kit/lib/THREE-LICENSE.txt).
+The voices are [Fish Audio S3 Pro](https://fish.audio): the narrator is the library voice [Cody](https://fish.audio/m/f663fef9788d4ac0a6bfe36f1b3c871f). The fonts are [Geist and Geist Mono](kit/fonts/LICENSE.txt). The 3D library is [three.js](kit/lib/THREE-LICENSE.txt).
+
+The app screens are drawn in code to look like Instagram, GitHub, Chrome, Terminal and Finder, so the steps are easy to follow. Their names, icons and designs belong to Meta, GitHub, Google and Apple, and the Claude logo to Anthropic. None of them made or approved this film. The people, the reel and the ferry website in it are made up.

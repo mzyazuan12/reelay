@@ -2,9 +2,9 @@
 
 Send a reel to Claude. It watches the reel, finds the skill and installs it on your Mac.
 
-[![A reel is sent to Claude, which watches it, checks the skill and installs it](docs/setup.webp)](docs/setup.mp4)
+[![A reel is shared to Claude on Instagram. Claude replies as it watches the reel, checks the skill and installs it on the Mac](docs/setup.webp)](docs/setup.mp4)
 
-**[Watch the video with sound](docs/setup.mp4)** (40 seconds)
+**[Watch the video with sound](docs/setup.mp4)** (45 seconds)
 
 It uses the Claude Code already signed in on your Mac, with your own plan and limits.
 

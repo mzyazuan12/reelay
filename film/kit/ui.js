@@ -36,14 +36,16 @@ export function backdrop(scene, { base = '#050308', tint = '#0b1c22', x = 0, y =
 }
 
 /* ---------- panels ---------- */
-const PF = 'varying vec2 u;uniform sampler2D m;uniform float a,flash,wipe,soft,bias,gain;uniform vec3 fc;void main(){vec4 c=texture2D(m,u,bias);float w=1.-smoothstep(wipe*(1.+soft)-soft,wipe*(1.+soft),u.x);float edge=wipe<.999?exp(-pow((u.x-wipe)/.045,2.))*step(.001,wipe):0.;c.rgb=c.rgb*gain+fc*(flash+edge*1.6);c.a*=a*w;if(c.a<.002)discard;gl_FragColor=c;}';
+const PF = 'varying vec2 u;uniform sampler2D m;uniform float a,flash,wipe,soft,bias,gain,dy;uniform vec3 fc;void main(){vec2 uu=u+vec2(0.,dy);if(uu.y>1.||uu.y<0.)discard;vec4 c=texture2D(m,uu,bias);float w=1.-smoothstep(wipe*(1.+soft)-soft,wipe*(1.+soft),u.x);float edge=wipe<.999?exp(-pow((u.x-wipe)/.045,2.))*step(.001,wipe):0.;c.rgb=c.rgb*gain+fc*(flash+edge*1.6);c.a*=a*w;if(c.a<.002)discard;gl_FragColor=c;}';
 export class Panel extends THREE.Mesh {
   // x, y = top left. k = texels per interface pixel: closest view needs about 1920 / view.w
   constructor({ x = 0, y = 0, w, h, k = 3, pad = 0, z = 0, order = 0, draw, key = 0, flash = '#ffffff', parent }) {
     const c = document.createElement('canvas'); c.width = Math.ceil((w + pad * 2) * k); c.height = Math.ceil((h + pad * 2) * k); const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 16; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
-    super(new THREE.PlaneGeometry(w + pad * 2, h + pad * 2), shader(PF, { m: { value: tex }, a: { value: 1 }, flash: { value: 0 }, wipe: { value: 1 }, soft: { value: .06 }, bias: { value: 0 }, gain: { value: 1 }, fc: { value: col(flash) } }));
+    super(new THREE.PlaneGeometry(w + pad * 2, h + pad * 2), shader(PF, { m: { value: tex }, a: { value: 1 }, flash: { value: 0 }, wipe: { value: 1 }, soft: { value: .06 }, bias: { value: 0 }, gain: { value: 1 }, dy: { value: 0 }, fc: { value: col(flash) } }));
     Object.assign(this, { w, h, k, pad, c, ctx: c.getContext('2d'), tex, u: this.material.uniforms, fn: draw }); this.renderOrder = order; this.place(x, y, z); if (draw) this.draw(key, draw); parent?.add(this);
   }
+  // slides the picture down inside its own frame, by a part of its height: a sheet, a page
+  set slide(v) { this.u.dy.value = v; }
   place(x, y, z = this.position.z) { this.position.set(x + this.w / 2, -(y + this.h / 2), z); this.home = this.position.clone(); return this; }
   draw(key, fn = this.fn) { if (key === this.key) return this; this.key = key; const x = this.ctx; x.save(); x.clearRect(0, 0, this.c.width, this.c.height); x.scale(this.k, this.k); x.translate(this.pad, this.pad); fn(x, this.w, this.h, key); x.restore(); this.tex.needsUpdate = true; return this; }
   set a(v) { this.u.a.value = v; this.visible = v > .003; } get a() { return this.u.a.value; }

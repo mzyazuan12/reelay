@@ -1,0 +1,32 @@
+[
+  [
+    "cody_promise",
+    "f663fef9788d4ac0a6bfe36f1b3c871f",
+    "[upbeat, conversational] Send a reel. Get the <emphasis>skill</emphasis>! [confident, friendly] On your own Claude plan. [pleased] Nothing extra to pay."
+  ],
+  [
+    "cody_setup",
+    "f663fef9788d4ac0a6bfe36f1b3c871f",
+    "[brisk, upbeat] Setup takes <emphasis>one</emphasis> command. [guiding] Sign in with a spare account. Text it the code. [excited] Then send <emphasis>any</emphasis> reel!"
+  ],
+  [
+    "cody_action",
+    "f663fef9788d4ac0a6bfe36f1b3c871f",
+    "[intrigued, building anticipation] Claude watches it. [impressed] Finds the real skill. [playful, quick] Checks it twice. [triumphant] And installs it on your Mac!"
+  ],
+  [
+    "cody_end",
+    "f663fef9788d4ac0a6bfe36f1b3c871f",
+    "[concerned, conversational] And if anything looks off? [reassuring] It asks <emphasis>you</emphasis> first. [confident, warm] Relay."
+  ],
+  [
+    "cody_install",
+    "f663fef9788d4ac0a6bfe36f1b3c871f",
+    "[excited, brisk] Installs it on your Mac! [warm, reassuring] And if anything looks off, it asks you first. [confident, unhurried] Relay."
+  ],
+  [
+    "cody_profile_a",
+    "f663fef9788d4ac0a6bfe36f1b3c871f",
+    "[brisk, upbeat] Text it the code. [amused, impressed] Claude sets its <emphasis>own</emphasis> name and picture. [excited] Then send <emphasis>any</emphasis> reel!"
+  ]
+]
