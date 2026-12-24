@@ -79,18 +79,27 @@ If macOS asks whether Reelay (node) can use iCloud Drive, click Allow.
 async function setupInstagram() {
   say('\nReelay setup\n');
   if (!(await check(true))) throw new Error('Fix the ✗ lines above, then run "reelay setup instagram" again.');
+  const wasRunning = runningPid();
   await stopService();
 
   say('\n1. Claude needs its own Instagram account. Make a spare one on your phone if you haven’t yet.\n   Don’t use your main account: Instagram can restrict accounts that are run by software.');
   say('\n2. A Chrome window is opening. Sign in there as Claude’s account.');
-  const instagram = await Instagram.open({ visible: true });
+  let instagram = await Instagram.open({ visible: true });
+  let paired = false;
   try {
-    await waitFor(instagram, () => instagram.accountId(), 1500);
-    const username = await waitFor(instagram, () => instagram.username(), 10_000);
-    if (/^n/i.test(await ask(`\n   Signed in as @${username}. Is this Claude’s spare account? [Y/n] `))) {
-      await instagram.close();
-      fs.rmSync(paths.chrome, { recursive: true, force: true });
-      throw new Error('Signed out. Run "reelay setup" again and use the spare account.');
+    let username;
+    while (!username) {
+      await waitFor(instagram, () => instagram.accountId(), 1500);
+      const name = await waitFor(instagram, () => instagram.username(), 10_000);
+      // No default: a stray Return must not hand over someone's main account.
+      const answer = await ask(`\n   Signed in as @${name}. Is this Claude’s spare account? Type y or n: `);
+      if (/^y/i.test(answer)) username = name;
+      else if (/^n/i.test(answer)) {
+        await instagram.close();
+        fs.rmSync(paths.chrome, { recursive: true, force: true });
+        say('\n   Signed out of this window. It is opening again: sign in as the spare account.');
+        instagram = await Instagram.open({ visible: true });
+      }
     }
 
     const code = `pair ${randomInt(100000, 1000000)}`;
@@ -109,8 +118,11 @@ async function setupInstagram() {
     await instagram.openChat(pairing);
     await instagram.send(`Connected! I only listen to you.\n\n${HELP}`);
     say(`\n   Paired with @${pairing.owner || pairing.ownerId}. Claude ignores everyone else.`);
+    paired = true;
   } finally {
     await instagram.close();
+    // Setup didn't finish: put the share button back to work if that was in use.
+    if (!paired && wasRunning && loadConfig().mode === 'share') await startService();
   }
   if (await startService()) say('\nDone. Reelay is running and starts by itself when you log in. Send @' + loadConfig().account + ' a reel!\n');
   else say('\nDone. Keep it running with: reelay run\n');
