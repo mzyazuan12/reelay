@@ -1,14 +1,38 @@
+<div align="center">
+
+<img src="docs/logo.svg" alt="Reelay logo: a triangle pointing down onto a bar" width="180">
+
 # Reelay
 
-Send a reel to Claude. It watches the reel, finds the skill and installs it on your Mac.
+**Send a reel. Get the skill.**
 
-[![A reel is shared to Claude on Instagram. Claude replies as it watches the reel, checks the skill and installs it on the Mac](docs/setup.webp)](docs/setup.mp4)
+Send Claude a reel on Instagram, like you would to a friend. It watches the video,<br />
+finds the real skill, checks it, and installs it on your Mac.
 
-**[Watch the video with sound](docs/setup.mp4)** (45 seconds)
+[![GitHub stars](https://img.shields.io/github/stars/mzyazuan12/reelay?style=flat-square&logo=github)](https://github.com/mzyazuan12/reelay/stargazers)
+[![MIT license](https://img.shields.io/badge/license-MIT-f4c430?style=flat-square)](LICENSE)
+[![Runs on macOS](https://img.shields.io/badge/runs%20on-macOS-8b949e?style=flat-square&logo=apple)](#get-started)
+[![Needs Claude Code](https://img.shields.io/badge/needs-Claude%20Code-D97757?style=flat-square)](https://claude.com/claude-code)
+
+<a href="#get-started"><img alt="Get started" src="https://img.shields.io/badge/Get%20started-D97757?style=for-the-badge" height="40"></a> <a href="docs/setup.mp4"><img alt="Watch the video" src="https://img.shields.io/badge/Watch%20the%20video-30363D?style=for-the-badge" height="40"></a>
+
+<br />
+
+<a href="docs/setup.mp4"><img src="docs/setup.webp" alt="A reel is shared to Claude on Instagram. Claude replies as it watches the reel, checks the skill and installs it on the Mac" width="1000" /></a>
+
+<sub>The start of the 45-second video. Claude answers in the chat while it works.</sub>
+
+</div>
+
+## What Reelay does
+
+You save a reel about a Claude skill and never get round to installing it. With Reelay you share the reel to Claude instead. It reads the picture and the speech, finds where the skill is published, checks that it's safe, and puts it in Claude Code on your Mac. If anything looks off, it asks you first.
 
 It uses the Claude Code already signed in on your Mac, with your own plan and limits.
 
-## Pick how you send reels
+## Get started
+
+There are two ways to send reels. The Instagram chat is the one in the video.
 
 | | Chat in Instagram | Share button |
 |---|---|---|
@@ -19,9 +43,7 @@ It uses the Claude Code already signed in on your Mac, with your own plan and li
 
 Both need a Mac with [Claude Code](https://claude.com/claude-code) (signed in) and [Homebrew](https://brew.sh). You can switch at any time by running the other setup.
 
-## Set up the Instagram chat
-
-This is the one in the video.
+### Set up the Instagram chat
 
 > [!WARNING]
 > Instagram's terms don't allow automated use without permission. Use a spare account, never your main one. This mode is new and has been tested on one real account.
@@ -48,7 +70,7 @@ Claude replies "Connected!" and gives its account the Claude picture, and the ni
 
 You can also just talk to it, or say `undo`, `skills`, `usage`, `settings` or `help`.
 
-## Set up the share button
+### Set up the share button
 
 ```bash
 git clone https://github.com/mzyazuan12/reelay && ./reelay/install.sh
@@ -123,4 +145,6 @@ python3 shortcut/build.py   # rebuilds the share button
 
 The video is drawn by code in [`film/`](film). Its music is "MTA" by Kevin MacLeod (incompetech.com), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The sound effects, voices and fonts are listed in [the credits](film/CREDITS.md).
 
-MIT licensed. Not affiliated with Anthropic, Apple or Meta. The Claude name and logo belong to Anthropic.
+## License
+
+[MIT](LICENSE). Not affiliated with Anthropic, Apple or Meta. The Claude name and logo belong to Anthropic.
