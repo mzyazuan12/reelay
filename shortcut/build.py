@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 
 HERE = pathlib.Path(__file__).parent
-LINK, TEXT, FILE = 'A1B7C0DE-0001-4000-8000-000000000001', 'A1B7C0DE-0002-4000-8000-000000000002', 'A1B7C0DE-0003-4000-8000-000000000003'
+TEXT, FILE = 'A1B7C0DE-0002-4000-8000-000000000002', 'A1B7C0DE-0003-4000-8000-000000000003'
 
 
 def attachment(value):
@@ -21,9 +21,15 @@ def output(uuid, name):
     return {'Type': 'ActionOutput', 'OutputUUID': uuid, 'OutputName': name}
 
 
-def text_with(before, value):
-    # U+FFFC marks where the variable goes
-    return {'Value': {'string': before + '\ufffc', 'attachmentsByRange': {'{%d, 1}' % len(before): value}}, 'WFSerializationType': 'WFTextTokenString'}
+def text_with(*parts):
+    """Text made of plain strings and variables."""
+    string, variables = '', {}
+    for part in parts:
+        if isinstance(part, dict):
+            variables['{%d, 1}' % len(string)] = part
+            part = '\ufffc'  # marks where the variable goes
+        string += part
+    return {'Value': {'string': string, 'attachmentsByRange': variables}, 'WFSerializationType': 'WFTextTokenString'}
 
 
 def action(name, **parameters):
@@ -32,12 +38,15 @@ def action(name, **parameters):
 
 NOW = {'Type': 'CurrentDate', 'Aggrandizements': [{'Type': 'WFDateFormatVariableAggrandizement', 'WFDateFormatStyle': 'Custom', 'WFDateFormat': 'yyyyMMddHHmmssSSS', 'WFISO8601IncludeTime': False}]}
 
+SHARED = {'Type': 'ExtensionInput'}
+SHARED_URL = {'Type': 'ExtensionInput', 'Aggrandizements': [{'Type': 'WFCoercionVariableAggrandizement', 'CoercionItemClass': 'WFURLContentItem'}]}
+
 shortcut = {
     'WFWorkflowName': 'Send to Claude',
     'WFWorkflowClientVersion': '2605.0.5',
     'WFWorkflowMinimumClientVersion': 900,
     'WFWorkflowMinimumClientVersionString': '900',
-    'WFWorkflowIcon': {'WFWorkflowIconStartColor': 4251333119, 'WFWorkflowIconGlyphNumber': 59771},
+    'WFWorkflowIcon': {'WFWorkflowIconStartColor': 2071128575, 'WFWorkflowIconGlyphNumber': 59771},
     'WFWorkflowTypes': ['ActionExtension'],
     'WFWorkflowInputContentItemClasses': ['WFURLContentItem', 'WFStringContentItem', 'WFRichTextContentItem', 'WFSafariWebPageContentItem'],
     'WFWorkflowOutputContentItemClasses': [],
@@ -48,8 +57,9 @@ shortcut = {
     'WFWorkflowImportQuestions': [],
     'WFQuickActionSurfaces': [],
     'WFWorkflowActions': [
-        action('detect.link', UUID=LINK, WFInput=attachment({'Type': 'ExtensionInput'})),
-        action('gettext', UUID=TEXT, WFTextActionText=text_with('', output(LINK, 'URLs'))),
+        # Both forms, because apps share links as text or as a web address. Reelay takes the first link it finds.
+        # (The "Get URLs from Input" action returned nothing when tested.)
+        action('gettext', UUID=TEXT, WFTextActionText=text_with(SHARED, '\n', SHARED_URL)),
         action('setitemname', UUID=FILE, WFInput=attachment(output(TEXT, 'Text')), WFName=text_with('reelay-', NOW)),
         action('documentpicker.save', WFInput=attachment(output(FILE, 'Renamed Item')), WFAskWhereToSave=False, WFFileDestinationPath='', WFSaveFileOverwrite=False),
         action('notification', WFNotificationActionTitle='Sent to Claude', WFNotificationActionBody='Your Mac will take it from here.', WFNotificationActionSound=False),

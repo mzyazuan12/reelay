@@ -62,11 +62,12 @@ async function setup() {
   if (process.platform !== 'darwin') throw new Error('The share button needs a Mac. Try: reelay setup instagram');
   say('\nReelay setup\n');
   if (!(await check(false))) throw new Error('Fix the ✗ lines above, then run "reelay setup" again.');
-  await run('open', [BUTTON]);
+  const added = (await run('shortcuts', ['list'])).stdout.split('\n').includes('Send to Claude');
+  if (!added) await run('open', [BUTTON]);
   saveConfig({ ...loadConfig(), mode: 'share' });
   await startService();
   say(`
-The "Send to Claude" button just opened. Click Add Shortcut, and you're done.
+${added ? 'Reelay is running, and you already have the "Send to Claude" button.' : 'The "Send to Claude" button just opened. Click Add Shortcut, and you’re done.'}
 
 It shows up on your iPhone by itself. To use it, tap Share on a reel, then
 Share to…, then Send to Claude. Your Mac does the rest.
