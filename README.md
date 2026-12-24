@@ -2,9 +2,9 @@
 
 Send a reel to Claude. It watches the reel, finds the skill and installs it on your Mac.
 
-[![Setting up Reelay: run one command, sign in with a spare account, text it the code, then send any reel](docs/setup.webp)](docs/setup.mp4)
+[![A reel is sent to Claude, which watches it, checks the skill and installs it](docs/setup.webp)](docs/setup.mp4)
 
-**[Watch it with narration](docs/setup.mp4)** (45 seconds)
+**[Watch the video with sound](docs/setup.mp4)** (40 seconds)
 
 It uses the Claude Code already signed in on your Mac, with your own plan and limits.
 
@@ -118,6 +118,6 @@ npm install && npm test
 python3 shortcut/build.py   # rebuilds the share button
 ```
 
-The setup video is made with [HyperFrames](https://hyperframes.heygen.com) from [`film/`](film). The narrator is Kokoro, an open voice model, and the font is [Geist](film/assets/fonts/LICENSE.txt).
+The video is drawn by code in [`film/`](film). Its music is "MTA" by Kevin MacLeod (incompetech.com), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The sound effects, voices and fonts are listed in [the credits](film/CREDITS.md).
 
 MIT licensed. Not affiliated with Anthropic, Apple or Meta.

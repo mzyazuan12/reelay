@@ -1,0 +1,8 @@
+export * from '/kit/film.js'; export * from '/kit/ui.js'; export { Line, rise, focus, fonts } from '/kit/type.js'; export * as S from '/kit/shapes.js'; export { T as TT, BPM, B } from './time.js'; export * from './art.js';
+import { THREE } from '/kit/film.js'; import { T, box, shadow, backdrop } from '/kit/ui.js'; import { mark, hero, art } from './art.js';
+export const P = { bg: '#0b0c0f', card: '#111317', line: 'rgba(255,255,255,.08)', text: '#ECEFF1', dim: '#8A9198', faint: '#565D64', orange: '#FF7A45', soft: '#FFA37A', cyan: '#6FE9FF', mint: '#5EF0B0', violet: '#A884FF', yellow: '#FFD84D', pink: '#FF6FB5', red: '#FF4D5E' };
+export const cam = () => new THREE.PerspectiveCamera(28, 16 / 9, 1, 9999);
+export const room = o => { const s = new THREE.Scene(); s.bd = backdrop(s, o); return s; };
+export const tickMark = (x, a, b, s, c = '#fff', w = .13) => { x.strokeStyle = c; x.lineWidth = s * w; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(a - s * .26, b + s * .02); x.lineTo(a - s * .07, b + s * .2); x.lineTo(a + s * .28, b - s * .2); x.stroke(); };
+export const dot = (x, a, b, r, c) => { x.fillStyle = c; x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); };
+export function grid(scene, x0, y0, x1, y1, step = 200, color = '#161a20') { const p = []; for (let x = x0; x <= x1; x += step) p.push(x, -y0, -2, x, -y1, -2); for (let y = y0; y <= y1; y += step) p.push(x0, -y, -2, x1, -y, -2); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, toneMapped: false, depthTest: false })); l.renderOrder = -10; l.frustumCulled = false; scene.add(l); return l; }
