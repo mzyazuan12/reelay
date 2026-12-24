@@ -1,8 +1,9 @@
-// Turns Instagram's many message shapes into { id, from, at, text, reel }.
+// Turns Instagram's message shapes into { id, from, at, text, reel }.
 
 const REEL_PATH = /instagram\.com\/(?:[\w.]+\/)?(?:reels?|p|tv)\/([\w-]{5,})/i;
 const VIDEO_LINK = /https?:\/\/(?:[\w-]+\.)*(?:instagram\.com|tiktok\.com|youtube\.com|youtu\.be)\/[^\s<>"']+/i;
 
+export const reelCode = (url) => url?.match(REEL_PATH)?.[1] || null;
 const reelUrl = (code) => `https://www.instagram.com/reel/${code}/`;
 
 /** Shared links are sometimes wrapped in l.instagram.com/?u=... */
@@ -14,7 +15,7 @@ function unwrap(url) {
   return url;
 }
 
-function fromMedia(media) {
+export function mediaFrom(media) {
   if (!media || typeof media !== 'object') return null;
   const source = media.video_versions?.length ? media : media.carousel_media?.find((item) => item.video_versions?.length) || media;
   const best = [...(source.video_versions || [])].sort((a, b) => (b.height || 0) - (a.height || 0))[0];
@@ -29,12 +30,11 @@ function fromMedia(media) {
 
 function fromCard(card) {
   if (!card || typeof card !== 'object') return null;
-  const target = unwrap(card.target_url || card.playable_url || '');
-  const code = target.match(REEL_PATH)?.[1];
-  if (!code && !card.playable_url) return null;
+  const code = reelCode(unwrap(card.target_url || ''));
+  if (!code) return null;
   return {
-    url: code ? reelUrl(code) : null,
-    videoUrl: card.playable_url || null,
+    url: reelUrl(code),
+    videoUrl: null,
     caption: [card.title_text, card.subtitle_text, card.caption_body_text].filter(Boolean).join('\n'),
     author: card.header_title_text || '',
   };
@@ -45,24 +45,25 @@ export function findVideoLink(text) {
   return match || null;
 }
 
-export function readItem(item) {
-  const text = (item.text || item.link?.text || item.clip?.text || '').trim();
-  let reel =
-    fromMedia(item.clip?.clip || item.clip) ||
-    fromMedia(item.media_share) ||
-    fromMedia(item.felix_share?.video) ||
-    [item.xma_clip, item.xma_media_share, item.xma_reel_share, item.generic_xma].flat().map(fromCard).find(Boolean) ||
-    fromMedia(item.media) ||
-    null;
-  let note = text;
-  if (!reel) {
-    const link = findVideoLink(text);
-    if (link) {
-      reel = { url: link, videoUrl: null, caption: '', author: '' };
-      note = text.replace(link, '').trim();
-    }
+/** One message, as Instagram's page loads it. */
+export function readNode(node) {
+  const content = node.content || {};
+  let reel = null;
+  let note = '';
+  if (content.xma) {
+    reel = fromCard(content.xma);
+    if (!reel && content.xma.target_url) note = unwrap(content.xma.target_url);
+  } else {
+    const video = content.attachments?.find((file) => /video/i.test(`${node.content_type} ${content.__typename}`) && file.attachment_cdn_url);
+    if (video) reel = { url: null, videoUrl: video.attachment_cdn_url, caption: '', author: '' };
+    else if (node.content_type === 'TEXT') note = (content.text_body || node.text_body || '').trim();
   }
-  return { id: String(item.item_id), from: String(item.user_id), at: Number(item.timestamp), type: item.item_type, text: note, reel };
+  const link = !reel && findVideoLink(note);
+  if (link) {
+    reel = { url: link, videoUrl: null, caption: '', author: '' };
+    note = note.replace(link, '').trim();
+  }
+  return { id: String(node.message_id), from: String(node.sender_fbid), at: Number(node.timestamp_ms), text: note, reel };
 }
 
 /** Instagram delivers "reel + comment" as two messages. Join them so the comment guides the reel. */
@@ -70,7 +71,7 @@ export function joinNotes(messages) {
   const joined = [];
   for (const message of messages) {
     const previous = joined.at(-1);
-    const isNote = message.text && !message.reel && previous?.reel && !previous.text && message.at - previous.at < 20_000_000;
+    const isNote = message.text && !message.reel && previous?.reel && !previous.text && message.at - previous.at < 20_000;
     if (isNote && !readCommand(message.text)) previous.text = message.text;
     else joined.push({ ...message });
   }

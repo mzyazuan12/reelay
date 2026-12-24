@@ -35,6 +35,7 @@ export function describeUsage(usage) {
   ].filter(Boolean).join('\n');
 }
 
+const short = (text) => (text.length > 160 ? `${text.slice(0, 157).trim()}…` : text.replace(/\.$/, ''));
 const list = (names) => names.map((name) => `/${name}`).join(', ');
 
 export class Bridge {
@@ -165,7 +166,7 @@ export class Bridge {
       if (!verdict.safe) reasons.push(...(verdict.concerns.length ? verdict.concerns : ['it didn’t pass my safety check']).map((reason) => `⚠️ ${label}${reason}`));
       if (skills.exists(skill.name)) reasons.push(`you already have a /${skill.name}, and this would replace it`);
     }
-    if (found.confidence !== 'high') reasons.push(`I’m not certain this is the one in the reel (${found.evidence}). Say "try harder" to have a stronger model look`);
+    if (found.confidence !== 'high') reasons.push(`I’m not certain this is the one in the reel (${short(found.evidence)}). Say "try harder" to have a stronger model look`);
     const about = `${found.title}: ${chosen.length > 5 ? found.summary : does.join('\n')}\n${intro}`;
     if (config.install === 'auto' && !reasons.length) return this.install(chosen, about);
     this.state.pending = { type: 'install', skills: chosen };

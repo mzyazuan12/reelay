@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { Bridge } from './bridge.js';
 import { HOME, loadConfig, loadState, log, paths, saveState } from './config.js';
-import { Instagram, SignedOut } from './instagram.js';
+import { Instagram, SignedOut, SlowDown } from './instagram.js';
 import { joinNotes } from './messages.js';
 import { run } from './run.js';
 
@@ -57,7 +57,7 @@ export async function drain(state, bridge, save) {
     try {
       await bridge.handle(job);
     } catch (error) {
-      if (error instanceof SignedOut) throw error;
+      if (error instanceof SignedOut || error instanceof SlowDown) throw error;
       log('failed', error.stack || error.message);
       await bridge.send(`That didn’t work: ${error.message}`.slice(0, 600));
     }
@@ -81,18 +81,20 @@ export async function serve() {
   process.on('SIGINT', stop).on('SIGTERM', stop);
 
   try {
-    instagram = await Instagram.open();
+    instagram = await Instagram.open({ page: null });
+    await instagram.openChat(config);
     const state = loadState();
     state.since ||= config.pairedAt;
     const bridge = new Bridge({
       state,
-      send: (text) => instagram.send(config.threadId, text),
+      send: (text) => instagram.send(text),
       refresh: (url) => instagram.reel(url),
     });
     const save = () => saveState(state);
     log('listening for', config.owner || config.ownerId);
-    const poll = () => instagram.messages(config.threadId, config.ownerId, state.since);
+    const poll = () => instagram.messages(config.ownerId, state.since);
     let failures = 0;
+    let active = Date.now();
     for (;;) {
       try {
         let messages = await poll();
@@ -101,17 +103,20 @@ export async function serve() {
           await sleep(4000);
           messages = await poll();
         }
+        if (messages.length) active = Date.now();
         enqueue(state, messages);
         save();
         await drain(state, bridge, save);
         failures = 0;
       } catch (error) {
         if (error instanceof SignedOut || instagram.page.isClosed()) throw error;
-        failures += 1;
+        failures = Math.max(failures + 1, error instanceof SlowDown ? 7 : 0); // 7 means waiting 15 minutes
         log('problem', error.message);
-        if (failures === 5) await notify(error.message);
+        if (failures === 5 && !(error instanceof SlowDown)) await notify(error.message);
       }
-      await sleep(Math.min(config.pollSeconds * 2 ** failures, 600) * 1000);
+      // Look often during a conversation and rarely otherwise, to stay light on Instagram.
+      const pause = Date.now() - active < 180_000 ? 10 : config.pollSeconds;
+      await sleep(Math.min(pause * 2 ** failures, 900) * 1000);
     }
   } catch (error) {
     log('stopped', error.message);

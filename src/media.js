@@ -58,19 +58,19 @@ async function download(reel, folder, refresh) {
     return { file, found };
   }
   if (reel.videoUrl && (await attempt(() => saveVideo(reel.videoUrl, file)))) return { file, found };
+  if (reel.url && (await has('yt-dlp'))) {
+    const done = await attempt(async () => {
+      const info = await saveWithYtDlp(reel.url, folder, file);
+      Object.assign(found, { caption: info.caption || found.caption, author: info.author || found.author });
+    });
+    if (done) return { file, found };
+  }
   if (refresh && reel.url) {
     const done = await attempt(async () => {
       const fresh = await refresh(reel.url);
       if (!fresh?.videoUrl) throw new Error('Instagram gave no video for this post');
       await saveVideo(fresh.videoUrl, file);
       Object.assign(found, { caption: fresh.caption || found.caption, author: fresh.author || found.author });
-    });
-    if (done) return { file, found };
-  }
-  if (reel.url && (await has('yt-dlp'))) {
-    const done = await attempt(async () => {
-      const info = await saveWithYtDlp(reel.url, folder, file);
-      Object.assign(found, { caption: info.caption || found.caption, author: info.author || found.author });
     });
     if (done) return { file, found };
   }

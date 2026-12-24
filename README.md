@@ -23,7 +23,7 @@ git clone https://github.com/mzyazuan12/reelay && ./reelay/install.sh
 Setup then walks you through three things:
 
 1. Sign in to the spare account in the Chrome window that opens.
-2. From your own Instagram, message that account the pairing code on screen.
+2. From your own Instagram, message that account the pairing code on screen. If it arrives as a request, accept it in that window.
 3. Send it a reel.
 
 Reelay starts by itself when you log in. The computer has to be awake to answer; messages sent while it sleeps are handled when it wakes. Its Chrome window stays minimized in the Dock.
@@ -65,7 +65,7 @@ Your Claude Code settings don't affect the reel checks, and these settings don't
 
 ## Before you use it
 
-- **Instagram's terms don't allow automated use without permission.** Reelay reads and sends messages through a normal signed-in Chrome window, and Instagram could restrict or ban that account. Use a spare account, never your main one. If Instagram asks for a security check, Reelay stops and leaves it to you.
+- **Instagram's terms don't allow automated use without permission.** Reelay reads and sends messages through a normal signed-in Chrome window, and Instagram could restrict or ban that account. Use a spare account, never your main one. If Instagram asks for a security check, Reelay stops and leaves it to you. If it says there are too many requests, Reelay waits 15 minutes.
 - **Why not the official API?** It leaves shared reels blank when an app asks for messages, and live delivery needs a verified business.
 - **Instagram can change its website** and break this. Everything that touches Instagram is in [`src/instagram.js`](src/instagram.js).
 - **Only you can use it.** It ignores every account except the one you paired. Anyone who gets into your Instagram could message your Claude too.

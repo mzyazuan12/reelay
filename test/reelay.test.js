@@ -10,8 +10,7 @@ process.env.REELAY_SKILLS_DIR = path.join(root, 'skills');
 process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
 
 const { ensureHome, loadState, saveConfig, saveState } = await import('../src/config.js');
-const { joinNotes, readCommand, readItem, splitText } = await import('../src/messages.js');
-const { mediaId } = await import('../src/instagram.js');
+const { joinNotes, mediaFrom, readCommand, readNode, splitText } = await import('../src/messages.js');
 const skills = await import('../src/skills.js');
 const { Bridge } = await import('../src/bridge.js');
 const { drain, enqueue } = await import('../src/service.js');
@@ -51,24 +50,27 @@ beforeEach(() => {
   saveConfig({ install: 'auto' });
 });
 
-test('reads every way Instagram sends a reel', () => {
-  const base = { item_id: 1, user_id: 2, timestamp: '3' };
-  const media = { code: 'ABCDEFG', caption: { text: 'hi' }, user: { username: 'u' }, video_versions: [{ height: 1, url: 'small' }, { height: 9, url: 'big' }] };
-  assert.deepEqual(readItem({ ...base, clip: { clip: media } }).reel, { url: 'https://www.instagram.com/reel/ABCDEFG/', videoUrl: 'big', caption: 'hi', author: 'u' });
-  assert.equal(readItem({ ...base, media_share: media }).reel.videoUrl, 'big');
-  assert.equal(readItem({ ...base, xma_clip: [{ target_url: 'https://www.instagram.com/reel/ABCDEFG/?id=1' }] }).reel.url, 'https://www.instagram.com/reel/ABCDEFG/');
-  assert.equal(readItem({ ...base, generic_xma: [{ target_url: 'https://l.instagram.com/?u=https%3A%2F%2Fwww.instagram.com%2Freel%2FABCDEFG%2F' }] }).reel.url, 'https://www.instagram.com/reel/ABCDEFG/');
-  const link = readItem({ ...base, link: { text: 'get this https://www.instagram.com/someone/reel/ABCDEFG/?igsh=x please' } });
+test('reads messages the way Instagram sends them', () => {
+  const node = (content_type, content, text_body = null) => readNode({ message_id: 'm', sender_fbid: '7', timestamp_ms: '3', content_type, content, text_body });
+  const share = (target_url) => node('MESSAGE_INLINE_SHARE', { xma: { target_url, header_title_text: 'someone' }, xma_text_body: 'x' }, 'x');
+  assert.deepEqual(share('https://www.instagram.com/reel/ABCDEFG/?id=1'), { id: 'm', from: '7', at: 3, text: '', reel: { url: 'https://www.instagram.com/reel/ABCDEFG/', videoUrl: null, caption: '', author: 'someone' } });
+  assert.match(share('https://l.instagram.com/?u=https%3A%2F%2Fwww.instagram.com%2Fp%2FABCDEFG%2F').reel.url, /ABCDEFG/);
+  assert.equal(share('https://example.com/a').text, 'https://example.com/a');
+  assert.equal(node('TEXT', { text_body: 'hello' }).text, 'hello');
+  const link = node('TEXT', { text_body: 'get this https://www.instagram.com/someone/reel/ABCDEFG/?igsh=x please' });
   assert.match(link.reel.url, /ABCDEFG/);
   assert.equal(link.text, 'get this  please');
-  assert.equal(readItem({ ...base, text: 'hello' }).reel, null);
+  assert.equal(node('VIDEOS', { __typename: 'SlideMessageVideosContent', attachments: [{ attachment_cdn_url: 'https://a.fbcdn.net/v' }] }).reel.videoUrl, 'https://a.fbcdn.net/v');
+  assert.deepEqual([node('AUDIOS', {}).text, node('AUDIOS', {}).reel, node('X', null).text], ['', null, '']);
+  const media = mediaFrom({ code: 'ABCDEFG', caption: { text: 'hi' }, user: { username: 'u' }, video_versions: [{ height: 1, url: 'small' }, { height: 9, url: 'big' }] });
+  assert.deepEqual(media, { url: 'https://www.instagram.com/reel/ABCDEFG/', videoUrl: 'big', caption: 'hi', author: 'u' });
 });
 
 test('joins a comment to its reel but leaves commands alone', () => {
-  const at = 1_000_000;
+  const at = 1000;
   assert.equal(joinNotes([{ id: 1, reel: {}, text: '', at }, { id: 2, text: 'only the second one', at: at + 1 }]).length, 1);
   assert.equal(joinNotes([{ id: 1, reel: {}, text: '', at }, { id: 2, text: 'undo', at: at + 1 }]).length, 2);
-  assert.equal(joinNotes([{ id: 1, reel: {}, text: '', at }, { id: 2, text: 'later chat', at: at + 60_000_000 }]).length, 2);
+  assert.equal(joinNotes([{ id: 1, reel: {}, text: '', at }, { id: 2, text: 'later chat', at: at + 60_000 }]).length, 2);
 });
 
 test('understands replies', () => {
@@ -83,8 +85,6 @@ test('splits long replies without losing words', () => {
   assert.ok(parts.every((part) => part.length <= 900));
   assert.equal(parts.join(' '), long);
 });
-
-test('turns a reel code into its id', () => assert.equal(mediaId('BA'), '64'));
 
 test('only accepts real GitHub links', () => {
   assert.equal(skills.parseRepo('https://github.com/a/b/tree/main/skills/x').folder, 'skills/x');

@@ -25,7 +25,7 @@ const DEFAULTS = {
   // Measured on real videos: the cheapest setting found the same skills as the costly ones.
   model: 'haiku',
   effort: 'low',
-  pollSeconds: 15,
+  pollSeconds: 40,
 };
 
 export const MODELS = ['haiku', 'sonnet', 'opus'];

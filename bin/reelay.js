@@ -6,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Bridge, change, describeUsage, HELP } from '../src/bridge.js';
 import { claudeStatus } from '../src/claude.js';
 import { ensureHome, HOME, loadConfig, loadState, paths, saveConfig, saveState } from '../src/config.js';
-import { Instagram } from '../src/instagram.js';
+import { Instagram, SlowDown } from '../src/instagram.js';
 import { findVideoLink } from '../src/messages.js';
 import { has } from '../src/run.js';
 import { removeService, runningPid, serve, startService, stopService } from '../src/service.js';
@@ -47,6 +47,7 @@ async function waitFor(instagram, step, pause) {
       const value = await step();
       if (value) return value;
     } catch (error) {
+      if (error instanceof SlowDown) throw new Error(`${error.message} Wait an hour, then run "reelay setup" again. You’ll still be signed in.`);
       if (!instagram.page.isClosed() && !/context was destroyed|navigation/i.test(error.message) && error.message !== last) say(`   Still trying: ${(last = error.message)}`);
     }
     await sleep(pause);
@@ -62,8 +63,8 @@ async function setup() {
   say('\n2. A Chrome window is opening. Sign in there as Claude’s account.');
   const instagram = await Instagram.open({ visible: true });
   try {
-    const id = await waitFor(instagram, () => instagram.accountId(), 1500);
-    const username = await waitFor(instagram, () => instagram.username(id), 5000);
+    await waitFor(instagram, () => instagram.accountId(), 1500);
+    const username = await waitFor(instagram, () => instagram.username(), 10_000);
     if (/^n/i.test(await ask(`\n   Signed in as @${username}. Is this Claude’s spare account? [Y/n] `))) {
       await instagram.close();
       fs.rmSync(paths.chrome, { recursive: true, force: true });
@@ -71,11 +72,20 @@ async function setup() {
     }
 
     const code = `pair ${randomInt(100000, 1000000)}`;
-    say(`\n3. On your phone, from your own account, message @${username}:\n\n       ${code}\n\n   Waiting for it…`);
-    const pairing = await waitFor(instagram, () => instagram.findPairing(code), 5000);
-    saveConfig({ ...loadConfig(), account: username, ownerId: pairing.ownerId, owner: pairing.owner, threadId: pairing.threadId, pairedAt: pairing.at });
+    say(`\n3. On your phone, from your own account, message @${username}:\n\n       ${code}\n\n   If the Chrome window shows it as a request, click Accept there.`);
+    let pairing;
+    while (!pairing) {
+      await ask('\n   Press Return once it’s sent. ');
+      pairing = await waitFor(instagram, async () => (await instagram.findPairing(code)) || 'missing', 10_000);
+      if (pairing === 'missing') {
+        say('   I can’t see it in the inbox yet. Check that it was sent, and look under Requests in the window.');
+        pairing = null;
+      }
+    }
+    saveConfig({ ...loadConfig(), account: username, ownerId: pairing.ownerId, owner: pairing.owner, threadId: pairing.threadId, threadKey: pairing.threadKey, pairedAt: pairing.at });
     saveState({ ...loadState(), since: pairing.at, jobs: [], pending: null });
-    await instagram.send(pairing.threadId, `Connected! I only listen to you.\n\n${HELP}`);
+    await instagram.openChat(pairing);
+    await instagram.send(`Connected! I only listen to you.\n\n${HELP}`);
     say(`\n   Paired with @${pairing.owner || pairing.ownerId}. Claude ignores everyone else.`);
   } finally {
     await instagram.close();
