@@ -9,6 +9,7 @@
 Send Claude a reel on Instagram, like you would to a friend. It watches the video,<br />
 finds the real skill, checks it, and installs it on your Mac.
 
+[![Tests](https://img.shields.io/github/actions/workflow/status/mzyazuan12/reelay/test.yml?style=flat-square&label=tests)](https://github.com/mzyazuan12/reelay/actions/workflows/test.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-f4c430?style=flat-square)](LICENSE)
 [![Runs on macOS](https://img.shields.io/badge/runs%20on-macOS-8b949e?style=flat-square&logo=apple)](#get-started)
 [![Needs Claude Code](https://img.shields.io/badge/needs-Claude%20Code-D97757?style=flat-square)](https://claude.com/claude-code)
