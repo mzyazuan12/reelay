@@ -147,6 +147,24 @@ export function inspect(folder) {
 
 export const exists = (name) => fs.existsSync(path.join(SKILLS_DIR, name));
 
+// Files that make no difference to what a skill does: its licence, and what a Mac or Python leaves behind.
+const TRIVIAL = /(^|\/)(licen[cs]e|notice)(\.(md|txt))?$|(^|\/)(\.DS_Store|__pycache__\/.*)$/i;
+
+/** Whether this skill is already installed, file for file. */
+export function same(skill) {
+  const target = path.join(SKILLS_DIR, skill.name);
+  if (!fs.existsSync(target)) return false;
+  const contents = (folder) => new Map(walk(folder).files.filter((file) => !TRIVIAL.test(file.path)).map((file) => [file.path, file]));
+  const mine = contents(target);
+  const theirs = contents(skill.staged);
+  if (mine.size !== theirs.size) return false;
+  return [...theirs].every(([name, file]) => {
+    const other = mine.get(name);
+    if (!other || other.link || file.link || other.executable !== file.executable) return false;
+    return fs.readFileSync(path.join(target, name)).equals(fs.readFileSync(path.join(skill.staged, name)));
+  });
+}
+
 export function install(skill) {
   const target = path.join(SKILLS_DIR, skill.name);
   let backup = null;

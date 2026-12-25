@@ -164,6 +164,35 @@ test('never silently replaces a skill, and undo restores it', async () => {
   assert.equal(fs.readFileSync(installed('thing'), 'utf8'), 'mine');
 });
 
+test('knows when a skill is already installed, file for file', () => {
+  const mine = path.dirname(installed('thing'));
+  const staged = path.join(root, 'staged-same');
+  const reset = () => {
+    for (const folder of [mine, staged]) {
+      fs.rmSync(folder, { recursive: true, force: true });
+      write(folder, { 'SKILL.md': SKILL('thing'), 'scripts/go.py': 'x' });
+    }
+  };
+  const same = () => skills.same({ name: 'thing', staged });
+  reset();
+  assert.ok(same());
+  write(mine, { LICENSE: 'MIT', '.DS_Store': 'x', 'scripts/__pycache__/go.pyc': 'x' });
+  assert.ok(same(), 'a licence and leftovers make no difference');
+  const changes = [
+    () => write(staged, { 'scripts/go.py': 'y' }),
+    () => write(staged, { 'scripts/new.py': 'x' }),
+    () => write(mine, { 'notes.md': 'my own notes' }),
+    () => fs.rmSync(path.join(staged, 'scripts/go.py')),
+    () => fs.chmodSync(path.join(staged, 'scripts/go.py'), 0o755),
+    () => fs.rmSync(mine, { recursive: true }),
+  ];
+  for (const change of changes) {
+    reset();
+    change();
+    assert.ok(!same(), String(change));
+  }
+});
+
 test('a repo with several skills asks which ones', async () => {
   const { bridge, sent } = makeBridge({ 'a/SKILL.md': SKILL('aa'), 'b/SKILL.md': SKILL('bb'), '.cursor/b/x/SKILL.md': SKILL('bb') });
   await bridge.handle(reel);
