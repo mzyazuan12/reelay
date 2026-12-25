@@ -193,6 +193,53 @@ test('knows when a skill is already installed, file for file', () => {
   }
 });
 
+test('says so when you already have the skill, instead of asking to replace it', async () => {
+  const files = { 'SKILL.md': SKILL('thing'), 'go.sh': 'x' };
+  write(path.dirname(installed('thing')), { ...files, LICENSE: 'MIT' });
+  const { bridge, sent } = makeBridge(files);
+  bridge.claude.review = async () => assert.fail('nothing new to check');
+  await bridge.handle(reel);
+  assert.match(sent.at(-1), /already have \/thing, exactly the same\. Nothing to install\.$/);
+  assert.equal(bridge.state.pending, null);
+  assert.equal(loadHistory().installs.length, 0);
+  assert.ok(fs.existsSync(path.join(path.dirname(installed('thing')), 'LICENSE')));
+});
+
+test('installs only what is missing from a pack', async () => {
+  write(path.dirname(installed('aa')), { 'SKILL.md': SKILL('aa'), LICENSE: 'MIT' });
+  const { bridge, sent } = makeBridge({ 'a/SKILL.md': SKILL('aa'), 'b/SKILL.md': SKILL('bb'), 'b/go.sh': 'x' }, { skills: ['aa', 'bb'] });
+  await bridge.handle(reel);
+  assert.match(sent.at(-1), /already have \/aa/);
+  assert.match(sent.at(-1), /Install \/bb\?/);
+  assert.doesNotMatch(sent.at(-1), /[Rr]eplaces/);
+  await bridge.handle(text('yes'));
+  assert.deepEqual(loadHistory().installs.map((record) => record.name), ['bb']);
+  await bridge.handle(text('undo'));
+  assert.ok(fs.existsSync(installed('aa')) && !fs.existsSync(installed('bb')));
+});
+
+test('the same reel twice asks once and installs once', async () => {
+  const { bridge, sent } = makeBridge({ 'SKILL.md': SKILL('thing'), 'go.sh': 'x' });
+  await bridge.handle(reel);
+  await bridge.handle({ ...reel, id: 'm9' });
+  assert.equal(bridge.state.waiting.length, 1);
+  await bridge.handle(text('yes'));
+  assert.match(sent.at(-1), /nothing left to ask/);
+  assert.equal(bridge.state.pending, null);
+  assert.equal(bridge.state.waiting.length, 0);
+  assert.equal(loadHistory().installs.length, 1);
+});
+
+test('a yes to an old question installs only what is still missing', async () => {
+  const files = { 'a/SKILL.md': SKILL('aa'), 'a/go.sh': 'x', 'b/SKILL.md': SKILL('bb') };
+  const { bridge, sent } = makeBridge(files, { skills: ['aa', 'bb'] });
+  await bridge.handle(reel);
+  write(path.dirname(installed('aa')), { 'SKILL.md': files['a/SKILL.md'], 'go.sh': 'x' });
+  await bridge.handle(text('yes'));
+  assert.match(sent.at(-1), /Installed ✅ \/bb\./);
+  assert.deepEqual(loadHistory().installs.map((record) => record.name), ['bb']);
+});
+
 test('a repo with several skills asks which ones', async () => {
   const { bridge, sent } = makeBridge({ 'a/SKILL.md': SKILL('aa'), 'b/SKILL.md': SKILL('bb'), '.cursor/b/x/SKILL.md': SKILL('bb') });
   await bridge.handle(reel);

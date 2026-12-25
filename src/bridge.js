@@ -33,6 +33,10 @@ const sentence = (text) => `${text[0].toUpperCase()}${text.slice(1)}`;
 /** A few names in full, or the first ones and how many more. */
 const list = (names, most = 4) => (names.length > most + 1 ? `${names.slice(0, most).map((name) => `/${name}`).join(', ')} and ${names.length - most} more` : names.map((name) => `/${name}`).join(', '));
 
+const called = (some) => list(some.map((skill) => skill.name));
+/** The skills worth installing, and the ones that are already here, file for file. */
+const split = (all) => ({ chosen: all.filter((skill) => !skills.same(skill)), had: all.filter(skills.same) });
+
 export class Bridge {
   /** During a long check, say how far it is this often. */
   updateEvery = 30_000;
@@ -83,10 +87,13 @@ export class Bridge {
   /** Do what a message asks, then put the next question, if one was waiting its turn. */
   async handle(message) {
     await this.plan(message).run();
-    const [next, ...rest] = this.state.waiting;
-    if (this.state.pending || !next) return;
-    this.state.waiting = rest;
-    await this.ask(next);
+    while (!this.state.pending && this.state.waiting.length) {
+      const [next, ...rest] = this.state.waiting;
+      this.state.waiting = rest;
+      // Another reel may have brought the same skill in the meantime.
+      if (next.type === 'install' && !split(next.skills).chosen.length) await this.update(`${next.found.title}: you have ${called(next.skills)} now, so there’s nothing left to ask.`);
+      else await this.ask(next);
+    }
   }
 
   /** Whether this message needs Claude while the plan's limit is used up. */
@@ -243,7 +250,15 @@ export class Bridge {
   }
 
   /** Install straight away only if every check is clean. Otherwise say why and wait for a yes. */
-  async checkAndInstall(chosen, { found, reel, intro, doubt = '' }) {
+  async checkAndInstall(all, { found, reel, intro, doubt = '' }) {
+    const { chosen, had } = split(all);
+    if (!chosen.length) {
+      this.unchecked = false;
+      log('already installed', called(had));
+      const unsure = doubt || found.confidence !== 'high' ? ` Not sure it’s the one in the reel. ${this.words.harder}` : '';
+      return this.send(`You already have ${called(had)}, exactly the same. Nothing to install.${unsure}`);
+    }
+    if (had.length) intro = `${intro}\nYou already have ${called(had)}, so I’ll leave ${had.length > 1 ? 'those' : 'that'} alone.`;
     const names = chosen.map((skill) => skill.name);
     const replaces = names.filter(skills.exists);
     const flagged = new Map(); // reason -> names of the skills it is about
@@ -298,12 +313,13 @@ export class Bridge {
   /** They said yes. Make sure it still means what it did when they were asked. */
   async confirm() {
     const { pending } = this.state;
-    const names = pending.skills.map((skill) => skill.name).filter(skills.exists);
+    const { chosen } = split(pending.skills);
+    const names = chosen.map((skill) => skill.name).filter(skills.exists);
     const added = names.filter((name) => !pending.replaces.includes(name));
     if (!added.length) {
-      this.place(pending.skills);
+      if (chosen.length) this.place(chosen);
       this.state.pending = null; // only now: if copying failed, the question stays open
-      return this.announce(pending.skills);
+      return chosen.length ? this.announce(chosen) : this.send(`You already have ${called(pending.skills)}, exactly the same. Nothing to install.`);
     }
     this.state.pending = null;
     return this.ask({ ...pending, replaces: names, text: `You’ve since installed another ${list(added)}. This would replace it.\n${pending.question}` });
