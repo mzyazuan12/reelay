@@ -88,6 +88,7 @@ The button should reach your iPhone through iCloud. If it doesn't, turn on iClou
 - If your Claude limit runs out, Reelay keeps the reel and does it after the reset. You don't need to send it again.
 - It tells you how it's going: watched, found, checking, done.
 - You can send several reels in a row. If more than one needs a decision, Reelay asks about them one at a time, and an answer only counts for a question you've already been asked.
+- If you already have a skill, file for file, Reelay says so and leaves it alone. From a pack, it installs only the ones you're missing.
 - When Reelay needs a decision, it asks in the chat, or in a window on your Mac if you use the share button.
 - If no skill has been published but the reel teaches a technique, Claude writes a skill from it. For apps and MCP servers it shows you the link and installs nothing.
 - `reelay undo` removes the last install and restores what it replaced.
